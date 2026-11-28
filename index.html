@@ -1741,7 +1741,7 @@ async function effacerBudgets(){
 // ═══════════════ MISES À JOUR ═══════════════
 // APP_VERSION est comparée à /version.json. Une version plus récente en ligne → bandeau « Mettre à jour ».
 // APP_NOTES : nouveautés de cette version, montrées une fois après la mise à jour (vide = correction discrète).
-const APP_VERSION='80';
+const APP_VERSION='81';
 const APP_NOTES=[]; // version 39 : correction foyers // version 36 : corrections de l'audit // version 31 : correction discrète // version 29 : petite amélioration, pas de fenêtre « Quoi de neuf »
 let majDispo=null,majPlusTard=false;
 async function verifMaj(){
@@ -4026,18 +4026,21 @@ function nomCpt(id){const c=comptes.find(x=>x.id===id);return c?c.nom:'Compte su
 function parseAmt(v){const n=parseFloat(String(v||'').replace(/[\s ]/g,'').replace(/,/g,'.'));return isNaN(n)?NaN:Math.round(n);}
 function todayStr(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
 function signeTx(t){return t.cat==='Revenu'?1:-1;}
+// Le solde de départ (solde0) est le vrai solde au jour de la création du compte (date0) : ce qui est daté
+// d'avant y est déjà compris. Une dépense oubliée notée après coup avec une date antérieure ne le change donc pas.
+function cptCompte(c,date){return !c.date0||!date||date>=c.date0;}
 function soldeCompte(c,exclTx){
   let s=c.solde0||0;
-  const add=(o,amt,sg)=>partsOf(o,amt).forEach(x=>{if(x.compte===c.id)s+=sg*(x.amt||0);});
+  const add=(o,amt,sg)=>{if(cptCompte(c,o.date))partsOf(o,amt).forEach(x=>{if(x.compte===c.id)s+=sg*(x.amt||0);});};
   dettes.forEach(d=>add(d,d.montant||0,d.sens==='pret'?-1:1));
   txs.forEach(t=>{if(t.id!==exclTx)add(t,t.amt||0,signeTx(t));});
-  mouvs.forEach(m=>{
+  mouvs.forEach(m=>{if(!cptCompte(c,m.date))return;
     if(m.type==='virement'){if(m.de===c.id)s-=m.amt||0;if(m.vers===c.id)s+=m.amt||0;}
     else if(m.type==='ajustement'&&m.compte===c.id)s+=m.amt||0;
     else if(m.type==='retrait_obj'&&m.compte===c.id)s+=m.amt||0;
     else if(m.type==='remb'){const d=dettes.find(x=>x.id===m.dette);if(d)add(m,m.amt||0,d.sens==='pret'?1:-1);}
   });
-  if(env&&env.mv)env.mv.forEach(m=>{if(m.t==='puise'&&m.compte===c.id)s+=m.amt||0;});   // argent repris de l'épargne (poches)
+  if(env&&env.mv)env.mv.forEach(m=>{if(m.t==='puise'&&m.compte===c.id&&cptCompte(c,m.d))s+=m.amt||0;});   // argent repris de l'épargne (poches)
   return s;
 }
 function totalComptes(){return comptes.reduce((s,c)=>s+soldeCompte(c),0);}
@@ -4188,12 +4191,13 @@ function openCompteDetail(id){
     if(m.type==='retrait_obj'&&m.compte===id)lignes.push({date:m.date,lib:'Retrait objectif '+nomObj(m.objectif),sub:'',v:m.amt||0});
   });
   dettes.forEach(d=>{const a=part(d,d.montant||0);if(a!==null)lignes.push({date:d.date,lib:(d.sens==='pret'?'Prêt à ':'Emprunt auprès de ')+d.personne,sub:'',v:d.sens==='pret'?-a:a});});
+  lignes.forEach(l=>{if(!cptCompte(c,l.date)){l.sub=[l.sub,'avant le solde de départ, déjà compris'].filter(Boolean).join(' · ');l.avant=true;}});
   lignes.sort((a,b)=>b.date.localeCompare(a.date));
   const dFr=d=>d?new Date(d+'T12:00').toLocaleDateString('fr-FR',{day:'numeric',month:'short'}):'';
   const liste=lignes.slice(0,40).map(l=>`<div style="display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:0.5px solid var(--border)">
       <div style="flex:1;min-width:0"><div style="font-size:13px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(l.lib)}</div>
       <div style="font-size:11px;color:var(--text3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${dFr(l.date)}${l.sub?' · '+esc(l.sub):''}</div></div>
-      <div style="font-size:13px;font-weight:600;color:${l.v>=0?'var(--green)':'var(--text)'}">${l.v>=0?'+':'−'}${fmt(l.v)}</div></div>`).join('');
+      <div style="font-size:13px;font-weight:600;color:${l.avant?'var(--text3)':l.v>=0?'var(--green)':'var(--text)'};${l.avant?'text-decoration:line-through':''}">${l.v>=0?'+':'−'}${fmt(l.v)}</div></div>`).join('');
   const s=soldeCompte(c);
   openSheet(sheetHead(esc(c.nom))+`
     <div style="display:flex;align-items:center;gap:12px;margin-bottom:14px">${icoCpt(c)}
