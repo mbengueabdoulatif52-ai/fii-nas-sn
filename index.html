@@ -1741,7 +1741,7 @@ async function effacerBudgets(){
 // ═══════════════ MISES À JOUR ═══════════════
 // APP_VERSION est comparée à /version.json. Une version plus récente en ligne → bandeau « Mettre à jour ».
 // APP_NOTES : nouveautés de cette version, montrées une fois après la mise à jour (vide = correction discrète).
-const APP_VERSION='81';
+const APP_VERSION='82';
 const APP_NOTES=[]; // version 39 : correction foyers // version 36 : corrections de l'audit // version 31 : correction discrète // version 29 : petite amélioration, pas de fenêtre « Quoi de neuf »
 let majDispo=null,majPlusTard=false;
 async function verifMaj(){
@@ -1846,6 +1846,7 @@ function envCalc(lim){
       if(t.dette){const d=dettes.find(x=>x.id===t.dette);if(d&&d.sens==='pret')ar+=a;}}
     else if(t.cat==='Epargne'){sol[t.poste]=(sol[t.poste]||0)-a;verse[t.poste]=(verse[t.poste]||0)+a;cote[t.poste]=(cote[t.poste]||0)+a;}});
   (env.mv||[]).filter(m=>!lim||m.d<lim).forEach(m=>{const a=m.amt||0;
+    if(m.t==='ajust'){ar+=a;return;}           // écart accepté : les poches s'alignent sur les comptes
     if(m.t==='puise')cote[m.de]=(cote[m.de]||0)-a;
     else if(m.de===ENV_AR)ar-=a;else sol[m.de]=(sol[m.de]||0)-a;
     if(m.vers===ENV_AR)ar+=a;else sol[m.vers]=(sol[m.vers]||0)+a;});
@@ -2025,6 +2026,7 @@ function renderEnvDash(){
       <button onclick="openRepartir()"><span style="color:var(--green);display:flex">${envIco('pie',19)}</span>Répartir</button>
       <button onclick="envActEpargner()"><span style="color:var(--purple);display:flex">${envIco('piggy',19)}</span>Épargner</button>
     </div>
+    ${envCarteEcart()}
     ${surv.length?`<div class="card" style="border-left:3px solid var(--amber);padding:10px 14px 4px"><div style="font-size:13px;font-weight:600;color:var(--amber);margin-bottom:2px">À surveiller</div>${surv.join('')}</div>`:''}
     <div id="env-tuiles">
     ${_envTout?`<div class="ed-tt"><span>Mes poches</span><button class="ed-lk" onclick="envToutBasculer()">Réduire ‹</button></div>${groupe('Dépenses courantes',P.vari)}${groupe('Dépenses fixes',P.fix)}${groupe('Épargne',P.epa)}`
@@ -2043,6 +2045,50 @@ function renderEnvDash(){
       <div style="font-size:11.5px;color:var(--text3);margin-top:${obj?4:5}px">${totEpa?'Ce que tu as vraiment versé.':'Rien versé pour l\'instant.'}${prevuEpa?` ${fmt(prevuEpa)} F prévus dans la poche Épargne.`:''}</div>
     </div>`:''}
     ${envBilans(Pe)}`;
+}
+
+// ── Comptes et poches d'accord ? Le total des comptes doit égaler le solde des poches plus l'épargne déclarée
+// déjà de côté au démarrage (souvent gardée sur un compte). Au-delà de 1 000 F d'écart, l'accueil le signale.
+const ENV_ECART_MIN=1000;
+function envEcart(){
+  if(!envOn()||!modules.comptes||!comptes.length)return 0;
+  const C=envCalc(),init=Object.values(env.initial||{}).reduce((s,v)=>s+(v||0),0);
+  return totalComptes()-(C.tot+init);
+}
+function envSansCompte(){
+  const d0=env.depart;
+  return txEnv().filter(t=>t.date>=d0&&!t.compte&&!(t.parts&&t.parts.length)&&!t.dette&&(ENV_DEP.includes(t.cat)||t.cat==='Revenu'||t.cat==='Epargne'))
+    .sort((a,b)=>b.date.localeCompare(a.date)||(b.ts||'').localeCompare(a.ts||''));
+}
+function envCarteEcart(){
+  const e=envEcart();if(Math.abs(e)<ENV_ECART_MIN)return'';
+  const C=envCalc(),init=Object.values(env.initial||{}).reduce((s,v)=>s+(v||0),0);
+  return `<div class="card" style="border-left:3px solid var(--amber);padding:12px 14px">
+    <div style="font-size:13.5px;font-weight:600;color:var(--amber);margin-bottom:6px">Tes comptes et tes poches ne disent pas pareil</div>
+    <div class="ed-ln"><span class="n" style="color:var(--text2)">Tes comptes</span><b>${fmt(totalComptes())}</b></div>
+    <div class="ed-ln"><span class="n" style="color:var(--text2)">Tes poches${init?' et ton épargne de départ':''}</span><b>${fmt(C.tot+init)}</b></div>
+    <div class="ed-ln"><span class="n">Écart</span><b style="color:var(--amber)">${fmt(e)} F</b></div>
+    <div style="font-size:11.5px;color:var(--text3);margin:4px 0 10px">Souvent une dépense oubliée, ou notée sans compte.</div>
+    <button class="btn-p" style="margin:0" onclick="openEcart()">Regarder et corriger</button></div>`;
+}
+function openEcart(){
+  const e=envEcart(),L=envSansCompte().slice(0,6);
+  const opt=(t,st,btn,fn,plein)=>`<div style="background:var(--surf2);border-radius:var(--rs);padding:11px 12px;margin-bottom:8px">
+    <div style="font-size:13.5px;font-weight:500;color:var(--text)">${t}</div><div style="font-size:11.5px;color:var(--text3);margin:2px 0 8px;line-height:1.45">${st}</div>
+    <button ${plein?'class="btn-p" style="margin:0"':'style="width:100%;padding:10px;border-radius:var(--r);border:1px solid var(--border2);background:none;color:var(--text);font-size:13px;cursor:pointer;font-family:var(--font)"'} onclick="${fn}">${btn}</button></div>`;
+  openSheet(sheetHead('Écart de '+fmt(e)+' F')+`
+    <div style="font-size:12px;color:var(--text2);margin-bottom:10px">${e<0?'Tes comptes ont moins que tes poches.':'Tes comptes ont plus que tes poches.'}</div>
+    ${L.length?`<div class="ed-grp"><span>Notées sans compte · touche pour en choisir un</span></div>
+      ${L.map(t=>`<div class="ed-ln" onclick="closeSheet();openEditTx(${jsa(t.id)})"><span class="n">${esc(t.cmt||t.poste)} <span style="color:var(--text3)">· ${quandFr(t.date)}</span></span><span>${t.cat==='Revenu'?'+':'−'}${fmt(t.amt)}</span></div>`).join('')}<div style="height:10px"></div>`:''}
+    ${opt('J\'ai oublié de noter quelque chose','Note-le : comptes et poches se remettent d\'accord.','Noter une transaction',"closeSheet();goP('add',document.querySelectorAll('.ni')[2])",true)}
+    ${opt('Mes comptes sont faux','Saisis le vrai solde de chaque compte (pointage).','Pointer mes comptes','closeSheet();openPointage()')}
+    ${opt('Je ne sais pas, j\'accepte l\'écart',`Les poches s'alignent sur tes comptes : « À répartir » ${e<0?'baisse':'monte'} de ${fmt(e)} F.`,'Aligner sur mes comptes','envAligner()')}`);
+}
+async function envAligner(){
+  const e=envEcart();if(!e){closeSheet();return;}
+  const id=envNouvId();env.mv.push({id,d:todayStr(),de:ENV_AR,vers:ENV_AR,amt:e,t:'ajust'});
+  try{await envSave();closeSheet();renderCurrent();toast('Poches alignées sur tes comptes',{lib:'Annuler',fn:async()=>{env.mv=env.mv.filter(m=>m.id!==id);await envSave();renderCurrent();}});}
+  catch(err){toast('⚠ '+err.message);}
 }
 
 // Dettes et prêts sur l'accueil : les totaux, puis les deux personnes les plus urgentes
@@ -7145,7 +7191,7 @@ function envFluxPeriode(d0){
   mouvs.forEach(m=>{if(!dans(m.date)||!envApres(m.date,m.ts?Date.parse(m.ts):0))return;
     if(m.type==='remb'){const d=dettes.find(x=>x.id===m.dette);if(d&&d.sens==='pret')entre+=m.amt||0;}
     else if(m.type==='ajustement'&&(m.amt||0)>0)entre+=m.amt;});
-  (env.mv||[]).forEach(m=>{if(m.t==='puise'&&dans(m.d))entre+=m.amt||0;});
+  (env.mv||[]).forEach(m=>{if(m.t==='puise'&&dans(m.d))entre+=m.amt||0;if(m.t==='ajust'&&dans(m.d)&&m.amt>0)entre+=m.amt;});
   return entre;
 }
 async function exportPDFPoches(){
