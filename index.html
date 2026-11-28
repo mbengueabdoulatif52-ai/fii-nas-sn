@@ -1741,7 +1741,7 @@ async function effacerBudgets(){
 // ═══════════════ MISES À JOUR ═══════════════
 // APP_VERSION est comparée à /version.json. Une version plus récente en ligne → bandeau « Mettre à jour ».
 // APP_NOTES : nouveautés de cette version, montrées une fois après la mise à jour (vide = correction discrète).
-const APP_VERSION='78';
+const APP_VERSION='79';
 const APP_NOTES=[]; // version 39 : correction foyers // version 36 : corrections de l'audit // version 31 : correction discrète // version 29 : petite amélioration, pas de fenêtre « Quoi de neuf »
 let majDispo=null,majPlusTard=false;
 async function verifMaj(){
@@ -1980,7 +1980,7 @@ function renderEnvDash(){
   const dep=sommeDep(txEntre(Pe.debut,auj));
   const resteCour=P.vari.reduce((s,p)=>s+(C.sol[p]||0),0);
   const libDep=Pe.mode==='paie'?'Dépensé depuis la paie':Pe.mode==='mois'?'Dépensé ce mois':'Dépensé sur 30 jours';
-  const A=envAlertes(C,Pe),serre=new Set(A.map(o=>o.p));
+  const A=[],serre=new Set();   // le rythme de dépense n'est pas régulier : on ne prédit plus, on signale seulement les dépassements
   // Une enveloppe : ce qui y est entré depuis le début de la période, ce qui en est sorti, ce qui reste
   const info=p=>{const r=ST.R[p]||{recu:0,dep:0,der:null},s=C.sol[p]||0,fix=P.fix.includes(p);
     return{p,s,dep:r.dep,recu:r.recu,der:r.der,fix,epa:P.epa.includes(p),paye:fix&&s===0&&r.dep>0};};
@@ -2351,7 +2351,6 @@ function openEnv(p){
   const mvs=(env.mv||[]).filter(m=>(m.de===p||m.vers===p)&&m.d>=d0&&m.t!=='puise').map(m=>{const entre=m.vers===p,autre=entre?m.de:m.vers;
     return{d:m.d,lib:m.t==='rep'?'Répartition':(entre?'Depuis ':'Vers ')+(autre===ENV_AR?'À répartir':autre),v:entre?m.amt:-m.amt,puise:!entre&&epa&&m.t!=='rep'};}).sort((a,b)=>b.d.localeCompare(a.d));
   const reportDebut=envCalc(d0).sol[p]||0;
-  const j=!epa&&!C.P.fix.includes(p)?envJours(p,s):null;
   const ob=objectifs.find(x=>(x.poste||x.nom)===p);
   const puise=mvs.filter(m=>m.puise).reduce((x,m)=>x-m.v,0);
   const pct=o.recu>0?Math.min(100,Math.round(o.dep/o.recu*100)):(o.dep>0?100:0);
@@ -2360,7 +2359,7 @@ function openEnv(p){
   openSheet(sheetHead(`<span style="display:inline-flex;align-items:center;gap:10px"><button aria-label="Changer l'icône" onclick="openEnvIcone(${jsa(p)})" style="border:none;padding:0;background:none;cursor:pointer;display:flex">${envBadge(p,C,32)}</button>${esc(p)}</span>`)+`
     <div style="font-size:26px;font-weight:700;color:${s<0?'var(--red)':'var(--text)'}">${fmtSigne(s)} <span style="font-size:12px;font-weight:400;color:var(--text3)">${s<0?'à combler':epa?'prévus à verser':'restent'}</span></div>
     ${`<div style="height:7px;background:var(--surf2);border-radius:4px;margin:6px 0 4px;overflow:hidden"><div style="width:${pct}%;height:7px;background:${s<0?'var(--red)':'var(--blue)'};border-radius:4px"></div></div>`}
-    <div style="font-size:12px;color:var(--text2);margin-bottom:12px">${epa?`Versé ${fmt(o.dep)} F sur ${fmt(Math.max(0,o.recu))} F prévus depuis le ${jFr(d0)} · de côté ${fmt(C.cote[p]||0)} F${ob&&ob.cible>0?` (${esc(ob.nom)} : ${pctObj(ob)} %)`:''}`:`Dépensé ${fmt(o.dep)} F sur ${fmt(Math.max(0,o.recu))} F reçus depuis le ${jFr(d0)}${j!==null?` · de quoi tenir ${j} jour${j>1?'s':''}`:''}`}</div>
+    <div style="font-size:12px;color:var(--text2);margin-bottom:12px">${epa?`Versé ${fmt(o.dep)} F sur ${fmt(Math.max(0,o.recu))} F prévus depuis le ${jFr(d0)} · de côté ${fmt(C.cote[p]||0)} F${ob&&ob.cible>0?` (${esc(ob.nom)} : ${pctObj(ob)} %)`:''}`:`Dépensé ${fmt(o.dep)} F sur ${fmt(Math.max(0,o.recu))} F reçus depuis le ${jFr(d0)}`}</div>
     ${puise>0?`<div style="background:rgba(255,159,10,.12);border-radius:var(--rs);padding:9px 12px;font-size:12px;color:var(--amber);margin-bottom:12px">Tu as puisé ${fmt(puise)} F ici depuis le ${jFr(d0)}.</div>`:''}
     <div style="display:flex;gap:8px">
       <button class="btn-p" style="flex:1;margin:0" onclick="openDeplacer(null,${jsa(p)})">${s<0?'Combler':'Ajouter de l\'argent'}</button>
