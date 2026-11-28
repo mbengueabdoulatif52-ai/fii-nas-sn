@@ -1741,7 +1741,7 @@ async function effacerBudgets(){
 // ═══════════════ MISES À JOUR ═══════════════
 // APP_VERSION est comparée à /version.json. Une version plus récente en ligne → bandeau « Mettre à jour ».
 // APP_NOTES : nouveautés de cette version, montrées une fois après la mise à jour (vide = correction discrète).
-const APP_VERSION='82';
+const APP_VERSION='83';
 const APP_NOTES=[]; // version 39 : correction foyers // version 36 : corrections de l'audit // version 31 : correction discrète // version 29 : petite amélioration, pas de fenêtre « Quoi de neuf »
 let majDispo=null,majPlusTard=false;
 async function verifMaj(){
@@ -2038,6 +2038,7 @@ function renderEnvDash(){
       ${der.length?der.map(t=>`<div class="ed-ln" onclick="openEditTx(${jsa(t.id)})"><span style="color:var(--text3);display:flex">${envIco(envIcone(t.poste))}</span><span class="n">${esc(t.cmt||t.poste)} <span style="color:var(--text3)">· ${t.cmt?esc(t.poste):quandFr(t.date)}</span></span><span style="white-space:nowrap">−${fmt(t.amt)}</span></div>`).join('')
         :'<div style="font-size:12.5px;color:var(--text3);padding:8px 0">Aucune dépense pour l\'instant.</div>'}
     </div>
+    ${envCarteComptes()}
     ${envCarteDettes()}
     ${P.epa.length?`<div class="card" onclick="openEpargne()" style="cursor:pointer;padding:12px 14px">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span style="display:flex;align-items:center;gap:7px;font-size:14px;font-weight:600;color:var(--text);min-width:0"><span style="color:var(--purple);display:flex">${envIco('piggy')}</span>De côté${obj?` <span style="font-size:12px;font-weight:400;color:var(--text3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">· ${esc(obj.nom)}</span>`:''}</span><b style="color:var(--text);white-space:nowrap">${fmtSigne(totEpa)} ›</b></div>
@@ -2089,6 +2090,17 @@ async function envAligner(){
   const id=envNouvId();env.mv.push({id,d:todayStr(),de:ENV_AR,vers:ENV_AR,amt:e,t:'ajust'});
   try{await envSave();closeSheet();renderCurrent();toast('Poches alignées sur tes comptes',{lib:'Annuler',fn:async()=>{env.mv=env.mv.filter(m=>m.id!==id);await envSave();renderCurrent();}});}
   catch(err){toast('⚠ '+err.message);}
+}
+
+// Mes comptes sur l'accueil des poches : le total, et l'accès à la page (ajouter Wave, Orange Money, espèces…)
+function envCarteComptes(){
+  if(!modules.comptes)return'';
+  const n=comptes.length;
+  return `<div class="card" style="cursor:pointer;display:flex;align-items:center;gap:12px;padding:12px 14px" onclick="goP('cpt',null)">
+    <div class="cpt-ic" style="background:var(--bd);color:var(--blue)">${ICO_CPT.wallet}</div>
+    <div style="flex:1;min-width:0"><div style="font-size:12px;color:var(--text2)">Mes comptes${n?` · ${n} compte${n>1?'s':''}`:''}</div>
+      <div style="font-size:${n?16:14}px;font-weight:600;color:var(--text)">${n?fmtSigne(totalComptes()):'Ajoute ton premier compte'}</div></div>
+    <div style="color:var(--text3);font-size:18px">›</div></div>`;
 }
 
 // Dettes et prêts sur l'accueil : les totaux, puis les deux personnes les plus urgentes
