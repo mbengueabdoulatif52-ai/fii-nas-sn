@@ -1741,7 +1741,7 @@ async function effacerBudgets(){
 // ═══════════════ MISES À JOUR ═══════════════
 // APP_VERSION est comparée à /version.json. Une version plus récente en ligne → bandeau « Mettre à jour ».
 // APP_NOTES : nouveautés de cette version, montrées une fois après la mise à jour (vide = correction discrète).
-const APP_VERSION='76';
+const APP_VERSION='77';
 const APP_NOTES=[]; // version 39 : correction foyers // version 36 : corrections de l'audit // version 31 : correction discrète // version 29 : petite amélioration, pas de fenêtre « Quoi de neuf »
 let majDispo=null,majPlusTard=false;
 async function verifMaj(){
@@ -2048,7 +2048,11 @@ function renderEnvDash(){
 // Dettes et prêts sur l'accueil : les totaux, puis les deux personnes les plus urgentes
 function envCarteDettes(){
   if(!modules.dettes)return'';
-  const ouv=dettes.filter(d=>resteDette(d)>0);if(!ouv.length)return'';
+  const ouv=dettes.filter(d=>resteDette(d)>0);
+  if(!ouv.length)return `<div class="card" style="padding:12px 14px">
+    <div class="ed-tt" style="margin:0 0 6px"><span style="display:flex;align-items:center;gap:7px"><span style="color:var(--blue);display:flex">${envIco('swap')}</span>Dettes et prêts</span><button class="ed-lk" onclick="goP('det',null)">Tout ›</button></div>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><span style="font-size:12.5px;color:var(--text3)">Aucune dette ni prêt en cours</span>
+    <button class="ed-lk" style="font-weight:600;white-space:nowrap" onclick="goP('det',null);openAddDette()">+ Nouveau</button></div></div>`;
   const urg=[...ouv].sort((a,b)=>(enRetard(b)-enRetard(a))||((a.echeance||'9999').localeCompare(b.echeance||'9999'))).slice(0,2);
   const sous=d=>enRetard(d)?`<span style="color:var(--red)">en retard · ${dCourt(d.echeance)}</span>`:(d.credit?'crédit · ':'')+(d.echeance?'pour le '+dCourt(d.echeance):'sans date');
   return `<div class="card" style="padding:12px 14px 6px">
