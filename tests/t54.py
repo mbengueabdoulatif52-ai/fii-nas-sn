@@ -25,7 +25,7 @@ try:
     chk=lambda lab:print(lab,pg.evaluate("(()=>{const C=envCalc();return {ar:C.ar,tot:C.tot,comptes:totalComptes(),accord:C.tot===totalComptes()}})()"))
     chk('départ (dettes d\'avant ignorées) :')
     pg.evaluate("(async()=>{const{db,collection,addDoc}=window._fb;await addDoc(collection(db,dataPath()+'/mouvements'),{type:'ajustement',compte:'w',amt:-3000,date:'2026-11-28',ts:'2026-11-28T17:00:00Z'});})()");pg.wait_for_timeout(500)
-    chk('après pointage −3 000 :')
+    chk('après pointage −3 000 (les poches ne bougent pas, la carte d\'écart le signale) :');print('  écart signalé:',pg.evaluate('envEcart()'))
     i=pg.evaluate("dettes.find(d=>d.personne==='Ibou').id")
     pg.evaluate(f"openAbandon && openAbandon('{i}')");pg.wait_for_timeout(300)
     pg.click('#ab-go');pg.wait_for_timeout(600)

@@ -1741,7 +1741,7 @@ async function effacerBudgets(){
 // ═══════════════ MISES À JOUR ═══════════════
 // APP_VERSION est comparée à /version.json. Une version plus récente en ligne → bandeau « Mettre à jour ».
 // APP_NOTES : nouveautés de cette version, montrées une fois après la mise à jour (vide = correction discrète).
-const APP_VERSION='83';
+const APP_VERSION='84';
 const APP_NOTES=[]; // version 39 : correction foyers // version 36 : corrections de l'audit // version 31 : correction discrète // version 29 : petite amélioration, pas de fenêtre « Quoi de neuf »
 let majDispo=null,majPlusTard=false;
 async function verifMaj(){
@@ -1855,8 +1855,8 @@ function envCalc(lim){
   // L'achat à crédit est aussi une dépense notée dans sa poche : le solde ne bouge pas tant qu'on n'a pas payé.
   dettes.forEach(d=>{if(envApres(d.date,envTsDette(d),lim))ar+=(d.sens==='pret'?-1:1)*(d.montant||0);});
   mouvs.forEach(m=>{if(m.type!=='remb'||!envApres(m.date,m.ts?Date.parse(m.ts):0,lim))return;const d=dettes.find(x=>x.id===m.dette);if(d)ar+=(d.sens==='pret'?1:-1)*(m.amt||0);});
-  // Pointage d'un compte (argent retrouvé ou manquant) : la différence passe par « À répartir »
-  mouvs.forEach(m=>{if(m.type==='ajustement'&&envApres(m.date,m.ts?Date.parse(m.ts):0,lim))ar+=m.amt||0;});
+  // Une correction du solde d'un compte (pointage, « Corriger le solde ») ne touche pas les poches : souvent ce n'est
+  // qu'une erreur de saisie du compte. Si comptes et poches ne disent plus pareil, la carte d'écart le signale.
   // Retraits d'objectif faits avec l'ancien bouton (mouvement « retrait_obj ») après le départ
   mouvs.forEach(m=>{if(m.type==='retrait_obj'&&(m.date||'')>=env.depart&&(!lim||(m.date||'')<lim)){const o=objectifs.find(x=>x.id===m.objectif);if(o){cote[o.poste||o.nom]=(cote[o.poste||o.nom]||0)-(m.amt||0);ar+=m.amt||0;}}});
   const tot=ar+Object.values(sol).reduce((s,v)=>s+v,0);
@@ -2066,8 +2066,8 @@ function envCarteEcart(){
   const C=envCalc(),init=Object.values(env.initial||{}).reduce((s,v)=>s+(v||0),0);
   return `<div class="card" style="border-left:3px solid var(--amber);padding:12px 14px">
     <div style="font-size:13.5px;font-weight:600;color:var(--amber);margin-bottom:6px">Tes comptes et tes poches ne disent pas pareil</div>
-    <div class="ed-ln"><span class="n" style="color:var(--text2)">Tes comptes</span><b>${fmt(totalComptes())}</b></div>
-    <div class="ed-ln"><span class="n" style="color:var(--text2)">Tes poches${init?' et ton épargne de départ':''}</span><b>${fmt(C.tot+init)}</b></div>
+    <div class="ed-ln"><span class="n" style="color:var(--text2)">Tes comptes</span><b${totalComptes()<0?' style="color:var(--red)"':''}>${envMont(totalComptes())}</b></div>
+    <div class="ed-ln"><span class="n" style="color:var(--text2)">Tes poches${init?' et ton épargne de départ':''}</span><b${C.tot+init<0?' style="color:var(--red)"':''}>${envMont(C.tot+init)}</b></div>
     <div class="ed-ln"><span class="n">Écart</span><b style="color:var(--amber)">${fmt(e)} F</b></div>
     <div style="font-size:11.5px;color:var(--text3);margin:4px 0 10px">Souvent une dépense oubliée, ou notée sans compte.</div>
     <button class="btn-p" style="margin:0" onclick="openEcart()">Regarder et corriger</button></div>`;
@@ -7202,7 +7202,7 @@ function envFluxPeriode(d0){
   dettes.forEach(d=>{if(d.sens!=='pret'&&dans(d.date)&&envApres(d.date,envTsDette(d)))entre+=d.montant||0;});
   mouvs.forEach(m=>{if(!dans(m.date)||!envApres(m.date,m.ts?Date.parse(m.ts):0))return;
     if(m.type==='remb'){const d=dettes.find(x=>x.id===m.dette);if(d&&d.sens==='pret')entre+=m.amt||0;}
-    else if(m.type==='ajustement'&&(m.amt||0)>0)entre+=m.amt;});
+});
   (env.mv||[]).forEach(m=>{if(m.t==='puise'&&dans(m.d))entre+=m.amt||0;if(m.t==='ajust'&&dans(m.d)&&m.amt>0)entre+=m.amt;});
   return entre;
 }
