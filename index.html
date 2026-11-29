@@ -1741,7 +1741,7 @@ async function effacerBudgets(){
 // ═══════════════ MISES À JOUR ═══════════════
 // APP_VERSION est comparée à /version.json. Une version plus récente en ligne → bandeau « Mettre à jour ».
 // APP_NOTES : nouveautés de cette version, montrées une fois après la mise à jour (vide = correction discrète).
-const APP_VERSION='84';
+const APP_VERSION='85';
 const APP_NOTES=[]; // version 39 : correction foyers // version 36 : corrections de l'audit // version 31 : correction discrète // version 29 : petite amélioration, pas de fenêtre « Quoi de neuf »
 let majDispo=null,majPlusTard=false;
 async function verifMaj(){
@@ -1931,8 +1931,16 @@ const ENV_ICO={
   food:'M7 3v8a2 2 0 002 2v8M11 3v8M17 3c-1.5 2-1.5 6 0 8v10',
   fuel:'M4 21V5a2 2 0 012-2h6a2 2 0 012 2v16M3 21h12M4 11h10M14 8l4 3v7a1.5 1.5 0 003 0V9l-3-3',
   gift:'M3 9h18v4H3zM5 13v8h14v-8M12 9v12M12 9C10 5 6 5 6 7.5S9 9 12 9zM12 9c2-4 6-4 6-1.5S15 9 12 9z',
-  tag:'M3 12V4h8l10 10-8 8L3 12zM7.5 7.5h.01'
+  tag:'M3 12V4h8l10 10-8 8L3 12zM7.5 7.5h.01',
+  vague:'M3 9c1.5-2 3-2 4.5 0s3 2 4.5 0 3-2 4.5 0 3 2 4.5 0M3 15c1.5-2 3-2 4.5 0s3 2 4.5 0 3-2 4.5 0 3 2 4.5 0',
+  tel:'M7 3h10v18H7zM11 18h2',
+  telsig:'M5 4h9v17H5zM8.5 18h2M17 8a4 4 0 012 3.5M19.5 5.5A7.5 7.5 0 0122 11.5',
+  carte:'M3 6h18v12H3zM3 10h18M7 15h3',
+  billet:'M2 7h20v10H2zM12 9.5a2.5 2.5 0 100 5 2.5 2.5 0 000-5zM5.5 10v4M18.5 10v4'
 };
+// Une icône et une couleur par type de compte (pas de logos de marque)
+const CPT_ICO={wave:'vague',om:'tel',free:'telsig',wizall:'carte',banque:'bank',especes:'billet',autre:'wallet'};
+function cptBadge(c,t){const T=typeCpt(c),n=t||28;return `<div style="width:${n}px;height:${n}px;border-radius:${Math.round(n/3.4)}px;background:${T.c}22;color:${T.c};display:flex;align-items:center;justify-content:center;flex-shrink:0">${envIco(CPT_ICO[c.type]||'wallet',Math.round(n*0.55))}</div>`;}
 function envIco(n,taille){const t=taille||16;return `<svg class="ei" width="${t}" height="${t}" viewBox="0 0 24 24" aria-hidden="true"><path d="${ENV_ICO[n]||ENV_ICO.tag}"/></svg>`;}
 // L'icône d'une enveloppe, d'après son nom
 const ENV_ICO_MOTS=[
@@ -2026,7 +2034,7 @@ function renderEnvDash(){
       <button onclick="openRepartir()"><span style="color:var(--green);display:flex">${envIco('pie',19)}</span>Répartir</button>
       <button onclick="envActEpargner()"><span style="color:var(--purple);display:flex">${envIco('piggy',19)}</span>Épargner</button>
     </div>
-    ${envCarteEcart()}
+    ${envCarteComptes()}
     ${surv.length?`<div class="card" style="border-left:3px solid var(--amber);padding:10px 14px 4px"><div style="font-size:13px;font-weight:600;color:var(--amber);margin-bottom:2px">À surveiller</div>${surv.join('')}</div>`:''}
     <div id="env-tuiles">
     ${_envTout?`<div class="ed-tt"><span>Mes poches</span><button class="ed-lk" onclick="envToutBasculer()">Réduire ‹</button></div>${groupe('Dépenses courantes',P.vari)}${groupe('Dépenses fixes',P.fix)}${groupe('Épargne',P.epa)}`
@@ -2038,7 +2046,6 @@ function renderEnvDash(){
       ${der.length?der.map(t=>`<div class="ed-ln" onclick="openEditTx(${jsa(t.id)})"><span style="color:var(--text3);display:flex">${envIco(envIcone(t.poste))}</span><span class="n">${esc(t.cmt||t.poste)} <span style="color:var(--text3)">· ${t.cmt?esc(t.poste):quandFr(t.date)}</span></span><span style="white-space:nowrap">−${fmt(t.amt)}</span></div>`).join('')
         :'<div style="font-size:12.5px;color:var(--text3);padding:8px 0">Aucune dépense pour l\'instant.</div>'}
     </div>
-    ${envCarteComptes()}
     ${envCarteDettes()}
     ${P.epa.length?`<div class="card" onclick="openEpargne()" style="cursor:pointer;padding:12px 14px">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span style="display:flex;align-items:center;gap:7px;font-size:14px;font-weight:600;color:var(--text);min-width:0"><span style="color:var(--purple);display:flex">${envIco('piggy')}</span>De côté${obj?` <span style="font-size:12px;font-weight:400;color:var(--text3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">· ${esc(obj.nom)}</span>`:''}</span><b style="color:var(--text);white-space:nowrap">${fmtSigne(totEpa)} ›</b></div>
@@ -2095,12 +2102,19 @@ async function envAligner(){
 // Mes comptes sur l'accueil des poches : le total, et l'accès à la page (ajouter Wave, Orange Money, espèces…)
 function envCarteComptes(){
   if(!modules.comptes)return'';
-  const n=comptes.length;
-  return `<div class="card" style="cursor:pointer;display:flex;align-items:center;gap:12px;padding:12px 14px" onclick="goP('cpt',null)">
+  if(!comptes.length)return `<div class="card" style="cursor:pointer;display:flex;align-items:center;gap:12px;padding:12px 14px" onclick="goP('cpt',null)">
     <div class="cpt-ic" style="background:var(--bd);color:var(--blue)">${ICO_CPT.wallet}</div>
-    <div style="flex:1;min-width:0"><div style="font-size:12px;color:var(--text2)">Mes comptes${n?` · ${n} compte${n>1?'s':''}`:''}</div>
-      <div style="font-size:${n?16:14}px;font-weight:600;color:var(--text)">${n?fmtSigne(totalComptes()):'Ajoute ton premier compte'}</div></div>
+    <div style="flex:1"><div style="font-size:12px;color:var(--text2)">Mes comptes</div><div style="font-size:14px;font-weight:600;color:var(--text)">Ajoute ton premier compte</div></div>
     <div style="color:var(--text3);font-size:18px">›</div></div>`;
+  const e=envOn()?envEcart():0,tot=totalComptes();
+  return `<div class="card" style="padding:12px 14px">
+    <div class="ed-tt" style="margin:0 0 9px"><span>Mes comptes</span><button class="ed-lk" onclick="goP('cpt',null)">Gérer ›</button></div>
+    <div class="ed-grid" style="margin-bottom:8px">${comptes.map(c=>{const v=soldeCompte(c);return `<div onclick="openCompteDetail(${jsa(c.id)})" style="background:var(--surf2);border-radius:var(--rs);padding:9px 10px;display:flex;align-items:center;gap:9px;cursor:pointer;min-width:0">
+      ${cptBadge(c,30)}<div style="min-width:0"><div style="font-size:11.5px;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(c.nom)}</div>
+      <div style="font-size:14px;font-weight:600;color:${v<0?'var(--red)':'var(--text)'};white-space:nowrap">${envMont(v)}</div></div></div>`;}).join('')}</div>
+    <div style="display:flex;justify-content:space-between;font-size:13px"><span style="color:var(--text2)">Total</span><b style="color:${tot<0?'var(--red)':'var(--text)'}">${fmtSigne(tot)}</b></div>
+    ${Math.abs(e)>=ENV_ECART_MIN?`<div onclick="openEcart()" style="display:flex;justify-content:space-between;gap:8px;margin-top:9px;padding:8px 10px;border-radius:var(--rs);background:rgba(242,179,61,.12);color:var(--amber);font-size:12px;cursor:pointer"><span>Écart avec tes poches : ${fmt(e)} F</span><b style="white-space:nowrap">Corriger ›</b></div>`:''}
+  </div>`;
 }
 
 // Dettes et prêts sur l'accueil : les totaux, puis les deux personnes les plus urgentes
@@ -4172,7 +4186,7 @@ function renderComptesPage(){
       <div style="font-size:12px;color:var(--text2);line-height:1.6;margin-bottom:16px">Wave, Orange Money, banque, espèces… Indique le solde que tu as aujourd'hui : l'appli le tiendra à jour.</div>
       <button class="btn-p" onclick="openAddCompte()">${ICO_CPT.plus} Ajouter un compte</button></div>`;return;
   }
-  const rows=comptes.map(c=>{const s=soldeCompte(c);return `<div class="cpt-row" onclick="openCompteDetail(${jsa(c.id)})">${icoCpt(c)}
+  const rows=comptes.map(c=>{const s=soldeCompte(c);return `<div class="cpt-row" onclick="openCompteDetail(${jsa(c.id)})">${cptBadge(c,34)}
     <div style="flex:1;min-width:0"><div style="font-size:14px;color:var(--text)">${esc(c.nom)}</div><div style="font-size:11px;color:var(--text3)">${typeCpt(c).g}</div></div>
     <div style="font-size:14px;font-weight:600;color:${s<0?'var(--red)':'var(--text)'}">${fmtSigne(s)}</div></div>`;}).join('');
   const dernier=pointages().map(p=>p.date).sort().pop();
