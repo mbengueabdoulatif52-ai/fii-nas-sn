@@ -1741,7 +1741,7 @@ async function effacerBudgets(){
 // ═══════════════ MISES À JOUR ═══════════════
 // APP_VERSION est comparée à /version.json. Une version plus récente en ligne → bandeau « Mettre à jour ».
 // APP_NOTES : nouveautés de cette version, montrées une fois après la mise à jour (vide = correction discrète).
-const APP_VERSION='86';
+const APP_VERSION='87';
 const APP_NOTES=[]; // version 39 : correction foyers // version 36 : corrections de l'audit // version 31 : correction discrète // version 29 : petite amélioration, pas de fenêtre « Quoi de neuf »
 let majDispo=null,majPlusTard=false;
 async function verifMaj(){
@@ -4329,7 +4329,7 @@ function openCompteDetail(id){
 async function supprimerCompte(id){
   if(!peutComptes())return;
   const c=comptes.find(x=>x.id===id);if(!c)return;
-  if(!await confirmer(`Supprimer « ${c.nom} » ?\nLes transactions déjà enregistrées restent dans ton historique et ton budget.`,'Supprimer'))return;
+  if(!await confirmer(`Supprimer « ${c.nom} » ?\nLes transactions déjà enregistrées restent dans ton historique. Ton argent reste compté dans tes poches : si tu ne l'as plus, l'accueil te signalera l'écart.`,'Supprimer'))return;
   comptes=comptes.filter(x=>x.id!==id);
   try{await saveSettings();}catch(e){toast('⚠ '+e.message);return;}
   closeSheet();renderCurrent();toast('Compte supprimé');
@@ -5124,7 +5124,7 @@ waitFB(()=>{
   window._fb.onAuthStateChanged(window._fb.auth,user=>{
     document.getElementById('loading').style.display='none';
     if(user){
-      uid=user.uid;
+      uid=user.uid;lockPourCompte(uid);
       document.getElementById('auth').style.display='none';
       document.getElementById('app').style.display='block';
       setUserUI(user);
@@ -6611,7 +6611,15 @@ function pinFail(){
 }
 function pinReset(){localStorage.removeItem(PIN_FAILS_KEY);localStorage.removeItem(PIN_UNTIL_KEY);}
 function pinWaitMsg(){return"Trop d'essais — réessaie dans "+Math.ceil(pinWait()/1000)+' s';}
-function setPin(p){localStorage.setItem(LOCK_KEY,p);}
+function setPin(p){localStorage.setItem(LOCK_KEY,p);try{if(uid)localStorage.setItem('fiinas-pin-uid',uid);}catch(e){}}
+// Code et empreinte appartiennent au compte connecté : si un autre compte se connecte sur ce téléphone, on les retire
+// (sinon il hériterait du code de la personne précédente). Les anciens réglages sans compte noté sont rattachés au compte actuel.
+function lockPourCompte(u){
+  try{const k=localStorage.getItem('fiinas-pin-uid');
+    if(!k){if(localStorage.getItem(LOCK_KEY))localStorage.setItem('fiinas-pin-uid',u);return;}
+    if(k!==u){['fiinas-pin','fiinas-passkey','fiinas-passkey-id','fiinas-pin-uid'].forEach(x=>localStorage.removeItem(x));}
+  }catch(e){}
+}
 function hasPin(){return getPin().length>=4;}
 
 function resetLockTimer(){
