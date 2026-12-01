@@ -1742,7 +1742,7 @@ async function effacerBudgets(){
 // ═══════════════ MISES À JOUR ═══════════════
 // APP_VERSION est comparée à /version.json. Une version plus récente en ligne → bandeau « Mettre à jour ».
 // APP_NOTES : nouveautés de cette version, montrées une fois après la mise à jour (vide = correction discrète).
-const APP_VERSION='91';
+const APP_VERSION='92';
 const APP_NOTES=[]; // version 39 : correction foyers // version 36 : corrections de l'audit // version 31 : correction discrète // version 29 : petite amélioration, pas de fenêtre « Quoi de neuf »
 let majDispo=null,majPlusTard=false;
 async function verifMaj(){
@@ -6792,27 +6792,38 @@ function showLockScreen(isSetup=false){
   const overlay=document.createElement('div');
   overlay.id='lock-overlay';
   overlay.style.cssText='position:fixed;inset:0;background:var(--bg);z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:var(--font)';
+  const avecEmpreinte=!isSetup&&localStorage.getItem('fiinas-passkey')==='1';
+  const EMP='<svg width="%S" height="%S" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4"/><path d="M14 13.12c0 2.38 0 6.38-1 8.88"/><path d="M17.29 21.02c.12-.6.43-2.3.5-3.02"/><path d="M2 12a10 10 0 0 1 18-6"/><path d="M2 17.5A14.5 14.5 0 0 0 4.27 21"/><path d="M8.3 22a20.23 20.23 0 0 0 .43-3"/><path d="M12 2a10 10 0 0 1 8 4"/><path d="M12 6a6 6 0 0 0-6 6c0 1.99-.1 3.99-.26 5.98"/><path d="M6.08 21.51A14.51 14.51 0 0 0 6.5 19.5"/></svg>';
+  const emp=t=>EMP.replace(/%S/g,t);
+  const logo=t=>`<img src="icon-192.png" alt="" style="width:${t}px;height:${t}px;border-radius:${Math.round(t*.26)}px;display:block;margin:0 auto">`;
+  const prenom=(window.userName||'').trim();
+  const lien='border:none;background:none;color:var(--blue);font-size:14px;font-weight:600;cursor:pointer;font-family:var(--font);padding:8px 14px';
+  overlay.style.cssText+=';justify-content:flex-start;padding:max(36px,env(safe-area-inset-top)) 20px max(22px,env(safe-area-inset-bottom))';
   overlay.innerHTML=`
-    <div style="text-align:center;margin-bottom:32px">
-      <div style="font-size:28px;font-weight:700;color:var(--text)">FII'NAS</div>
-      <div id="pin-subtitle" style="font-size:13px;color:var(--text3);margin-top:4px">${isSetup?'Créer un code PIN':'Entrer le code PIN'}</div>
+    <div id="lk-bio" style="display:${avecEmpreinte?'flex':'none'};flex-direction:column;align-items:center;flex:1;width:100%">
+      <div style="margin-top:6vh;text-align:center">${logo(64)}
+        <div style="font-size:20px;font-weight:700;color:var(--text);margin-top:12px">FII'NAS SN</div>
+        ${prenom?`<div style="font-size:14px;color:var(--text2);margin-top:3px">Bonjour ${esc(prenom)}</div>`:''}</div>
+      <div style="flex:1"></div>
+      <button onclick="tryBiometric()" aria-label="Utiliser l'empreinte" style="width:112px;height:112px;border-radius:50%;border:2px solid var(--blue);background:rgba(0,122,255,.10);color:var(--blue);display:flex;align-items:center;justify-content:center;cursor:pointer">${emp(58)}</button>
+      <div style="font-size:15px;color:var(--text);margin-top:16px;text-align:center;line-height:1.4">Pose ton doigt<br>sur le capteur</div>
+      <div style="flex:1.3"></div>
+      <button onclick="lockVue('pin')" style="${lien}">Utiliser mon code</button>
     </div>
-    <div id="pin-dots" style="display:flex;gap:14px;margin-bottom:32px">
-      ${[0,1,2,3,4,5].map(i=>`<div id="dot-${i}" style="width:14px;height:14px;border-radius:50%;border:2px solid var(--border);background:transparent;transition:.15s"></div>`).join('')}
-    </div>
-    <div id="pin-error" style="font-size:12px;color:var(--red);height:16px;margin-bottom:16px"></div>
-    <div style="display:grid;grid-template-columns:repeat(3,72px);gap:12px">
-      ${[1,2,3,4,5,6,7,8,9,'','0','⌫'].map(k=>`
-        <button onclick="pinKey('${k}')" style="width:72px;height:72px;border-radius:50%;border:0.5px solid var(--border);background:var(--surf);font-size:${k==='⌫'?'20px':'22px'};font-weight:500;color:var(--text);cursor:pointer;font-family:var(--font);${k===''?'visibility:hidden':''}">
-          ${k}
-        </button>`).join('')}
-    </div>
-    ${!isSetup&&localStorage.getItem('fiinas-passkey')==='1'?`
-    <button onclick="tryBiometric()" style="margin-top:24px;padding:10px 24px;border-radius:var(--r);border:0.5px solid var(--border);background:var(--surf);color:var(--text2);font-size:13px;cursor:pointer;font-family:var(--font);display:flex;align-items:center;gap:8px">
-      <span style="display:flex;align-items:center;color:var(--text2)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4"/><path d="M14 13.12c0 2.38 0 6.38-1 8.88"/><path d="M17.29 21.02c.12-.6.43-2.3.5-3.02"/><path d="M2 12a10 10 0 0 1 18-6"/><path d="M2 17.5A14.5 14.5 0 0 0 4.27 21"/><path d="M8.3 22a20.23 20.23 0 0 0 .43-3"/><path d="M12 2a10 10 0 0 1 8 4"/><path d="M12 6a6 6 0 0 0-6 6c0 1.99-.1 3.99-.26 5.98"/><path d="M6.08 21.51A14.51 14.51 0 0 0 6.5 19.5"/></svg></span> Utiliser l'empreinte
-    </button>`:''}
-    ${isSetup?`<button onclick="document.getElementById('lock-overlay')?.remove();pinInput='';isLocked=false;resetLockTimer()" style="margin-top:22px;padding:6px 12px;border:none;background:none;color:var(--text2);font-size:13px;cursor:pointer;font-family:var(--font)">Annuler</button>`:`<button onclick="openPinOublie()" style="margin-top:18px;padding:6px 12px;border:none;background:none;color:var(--blue);font-size:13px;font-weight:600;cursor:pointer;font-family:var(--font)">Code oublié ?</button>`}
-  `;
+    <div id="lk-pin" style="display:${avecEmpreinte?'none':'flex'};flex-direction:column;align-items:center;flex:1;width:100%">
+      <div style="margin-top:4vh;text-align:center">${logo(48)}
+        <div id="pin-subtitle" style="font-size:14px;color:var(--text2);margin-top:10px">${isSetup?'Crée ton code (6 chiffres)':'Entre ton code'}</div></div>
+      <div id="pin-dots" style="display:flex;gap:14px;margin:22px 0 10px">
+        ${[0,1,2,3,4,5].map(i=>`<div id="dot-${i}" style="width:13px;height:13px;border-radius:50%;border:2px solid var(--border2);background:transparent;transition:.15s"></div>`).join('')}
+      </div>
+      <div id="pin-error" style="font-size:12px;color:var(--red);min-height:16px;margin-bottom:14px;text-align:center"></div>
+      <div style="display:grid;grid-template-columns:repeat(3,74px);gap:14px 22px">
+        ${[1,2,3,4,5,6,7,8,9,'E','0','⌫'].map(k=>k==='E'?(avecEmpreinte?`<button onclick="lockVue('bio');tryBiometric()" aria-label="Utiliser l'empreinte" style="width:74px;height:74px;border:none;background:none;color:var(--blue);display:flex;align-items:center;justify-content:center;cursor:pointer">${emp(30)}</button>`:'<span></span>')
+          :`<button onclick="pinKey('${k}')" ${k==='⌫'?'aria-label="Effacer"':''} style="width:74px;height:74px;border-radius:50%;border:none;background:${k==='⌫'?'none':'var(--surf2)'};font-size:${k==='⌫'?'22px':'26px'};font-weight:500;color:${k==='⌫'?'var(--text2)':'var(--text)'};cursor:pointer;font-family:var(--font);-webkit-tap-highlight-color:transparent">${k}</button>`).join('')}
+      </div>
+      <div style="flex:1"></div>
+      ${isSetup?`<button onclick="document.getElementById('lock-overlay')?.remove();pinInput='';isLocked=false;resetLockTimer()" style="${lien};color:var(--text2);font-weight:500">Annuler</button>`:`<button onclick="openPinOublie()" style="${lien}">Code oublié ?</button>`}
+    </div>`;
   document.body.appendChild(overlay);
   overlay._pin='';
   overlay._isSetup=isSetup;
@@ -6824,6 +6835,7 @@ function showLockScreen(isSetup=false){
 }
 
 let pinInput='';
+function lockVue(v){const b=document.getElementById('lk-bio'),p=document.getElementById('lk-pin');if(!b||!p)return;b.style.display=v==='bio'?'flex':'none';p.style.display=v==='bio'?'none':'flex';}
 function pinKey(k){
   const overlay=document.getElementById('lock-overlay');
   if(!overlay)return;
@@ -6840,7 +6852,7 @@ function pinKey(k){
     const dot=document.getElementById('dot-'+i);
     if(dot){
       dot.style.background=i<pinInput.length?'var(--blue)':'transparent';
-      dot.style.borderColor=i<pinInput.length?'var(--blue)':'var(--border)';
+      dot.style.borderColor=i<pinInput.length?'var(--blue)':'var(--border2)';
     }
   }
   if(pinInput.length===6){
@@ -6853,7 +6865,7 @@ function pinKey(k){
           const sub=document.getElementById('pin-subtitle');if(sub)sub.textContent='Confirmer le code PIN';
           for(let i=0;i<6;i++){
             const dot=document.getElementById('dot-'+i);
-            if(dot){dot.style.background='transparent';dot.style.borderColor='var(--border)';}
+            if(dot){dot.style.background='transparent';dot.style.borderColor='var(--border2)';}
           }
         } else {
           if(pinInput===overlay._firstPin){
@@ -6880,7 +6892,7 @@ function pinKey(k){
             overlay._firstPin=null;
             for(let i=0;i<6;i++){
               const dot=document.getElementById('dot-'+i);
-              if(dot){dot.style.background='transparent';dot.style.borderColor='var(--border)';}
+              if(dot){dot.style.background='transparent';dot.style.borderColor='var(--border2)';}
             }
           }
         }
@@ -6897,7 +6909,7 @@ function pinKey(k){
           pinInput='';
           for(let i=0;i<6;i++){
             const dot=document.getElementById('dot-'+i);
-            if(dot){dot.style.background='transparent';dot.style.borderColor='var(--border)';}
+            if(dot){dot.style.background='transparent';dot.style.borderColor='var(--border2)';}
           }
         }
       }
@@ -6914,8 +6926,8 @@ async function registerPasskey(){
     const cred = await navigator.credentials.create({
       publicKey:{
         challenge: crypto.getRandomValues(new Uint8Array(32)),
-        rp:{ name:"FII'NAS", id: window.location.hostname },
-        user:{ id: new TextEncoder().encode(uid||'fiinas-user'), name:'fiinas', displayName:"FII'NAS" },
+        rp:{ name:"FII'NAS SN", id: window.location.hostname },
+        user:{ id: new TextEncoder().encode(uid||'fiinas-user'), name:'fiinas', displayName:"FII'NAS SN" },
         pubKeyCredParams:[{type:'public-key',alg:-7},{type:'public-key',alg:-257}],
         authenticatorSelection:{ authenticatorAttachment:'platform', userVerification:'required' },
         timeout: 60000
