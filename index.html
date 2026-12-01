@@ -1742,7 +1742,7 @@ async function effacerBudgets(){
 // ═══════════════ MISES À JOUR ═══════════════
 // APP_VERSION est comparée à /version.json. Une version plus récente en ligne → bandeau « Mettre à jour ».
 // APP_NOTES : nouveautés de cette version, montrées une fois après la mise à jour (vide = correction discrète).
-const APP_VERSION='88';
+const APP_VERSION='89';
 const APP_NOTES=[]; // version 39 : correction foyers // version 36 : corrections de l'audit // version 31 : correction discrète // version 29 : petite amélioration, pas de fenêtre « Quoi de neuf »
 let majDispo=null,majPlusTard=false;
 async function verifMaj(){
@@ -2049,7 +2049,7 @@ function renderEnvDash(){
     <div id="env-tuiles" class="card" style="padding:10px 14px 4px">${envListePoches(tous.map(info),tuile)}</div>
     <div class="card" style="padding:12px 14px 6px">
       <div class="ed-tt" style="margin:0 0 2px"><span>Dernières dépenses</span><button class="ed-lk" onclick="goP('tx',document.querySelectorAll('.ni')[1])">Tout ›</button></div>
-      ${der.length?der.map(t=>`<div class="ed-ln" onclick="openEditTx(${jsa(t.id)})"><span style="color:var(--text3);display:flex">${envIco(envIcone(t.poste))}</span><span class="n">${esc(t.cmt||t.poste)} <span style="color:var(--text3)">· ${t.cmt?esc(t.poste):quandFr(t.date)}</span></span><span style="white-space:nowrap">−${fmt(t.amt)}</span></div>`).join('')
+      ${der.length?der.map(t=>`<div class="ed-ln" onclick="openEditTx(${jsa(t.id)})"><span style="color:var(--text3);display:flex">${envIco(envIcone(t.poste))}</span><span class="n">${esc(t.cmt||nomP(t.poste))} <span style="color:var(--text3)">· ${t.cmt?esc(nomP(t.poste)):quandFr(t.date)}</span></span><span style="white-space:nowrap">−${fmt(t.amt)}</span></div>`).join('')
         :'<div style="font-size:12.5px;color:var(--text3);padding:8px 0">Aucune dépense pour l\'instant.</div>'}
     </div>
     ${envCarteDettes()}
@@ -2157,7 +2157,7 @@ function fraisLigne(bord){
   if(!fraisCompteur())return'';const L=fraisPeriode();if(!L.length)return'';
   return `<div class="ed-ln" onclick="openFrais()" style="gap:11px;padding:6px 0;${bord?'border-top:1px solid var(--border);margin-top:4px;padding-top:9px':''}">
     <span style="color:var(--text3);display:flex">${envIco(envIcone('Frais'),17)}</span>
-    <div style="flex:1;min-width:0"><div style="font-size:13px">Frais</div><div style="font-size:10.5px;color:var(--text3)">compteur · rien à remplir</div></div>
+    <div style="flex:1;min-width:0"><div style="font-size:13px">Frais de transaction</div><div style="font-size:10.5px;color:var(--text3)">compteur · rien à remplir</div></div>
     <div style="text-align:right;white-space:nowrap"><b style="font-size:13.5px">${fmt(L.reduce((x,t)=>x+(t.amt||0),0))} F</b><div style="font-size:10.5px;color:var(--text3);line-height:1.2">depuis le ${jFr(envDebutPeriode())}</div></div></div>`;
 }
 function fraisEstVir(t){return t.frais==='vir'||(!t.frais&&/^Frais de virement/.test(t.cmt||''));}
@@ -2168,14 +2168,14 @@ function openFrais(){
   const box=(l,v,n)=>`<div style="flex:1;background:var(--surf2);border-radius:var(--rs);padding:8px 10px"><div style="font-size:11px;color:var(--text3)">${l}</div><div style="font-size:13.5px;font-weight:600">${fmt(v)} F <span style="font-size:11px;font-weight:400;color:var(--text3)">· ${n} fois</span></div></div>`;
   const titre=t=>`<div style="font-size:11px;color:var(--text3);text-transform:uppercase;letter-spacing:.4px;margin:14px 0 2px">${t}</div>`;
   const src=t=>{const p=posteEnv(t);return p===ENV_AR?'À répartir':p;};
-  openSheet(sheetHead(`<span style="display:inline-flex;align-items:center;gap:10px">${envIco(envIcone('Frais'),22)}Frais</span>`)+`
+  openSheet(sheetHead(`<span style="display:inline-flex;align-items:center;gap:10px">${envIco(envIcone('Frais'),22)}Frais de transaction</span>`)+`
     <div style="font-size:26px;font-weight:700">${fmt(tot)} F <span style="font-size:12px;font-weight:400;color:var(--text3)">depuis le ${jFr(d0)}</span></div>
     <div style="font-size:12px;color:var(--text2);margin:4px 0 12px;line-height:1.5">Un compteur : chaque frais sort de la poche de l'achat (ou de celle choisie pour un virement). Rien à remplir.</div>
     ${L.length?`${titre('Par compte')}${Object.entries(parC).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<div style="display:flex;justify-content:space-between;font-size:12.5px;padding:6px 0;border-bottom:1px solid var(--border)"><span>${esc(k)}</span><b>${fmt(v)} F</b></div>`).join('')}
     <div style="display:flex;gap:8px;margin-top:10px">${box('Paiements',pay,nPay)}${box('Virements',vir,nVir)}</div>
     ${titre('Détail')}${L.map(t=>`<div style="display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid var(--border);font-size:12.5px"><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(t.cmt||'Frais')}<br><span style="color:var(--text3);font-size:11px">${jFr(t.date)} · pris dans ${esc(src(t))}</span></span><span style="white-space:nowrap">−${fmt(t.amt)}</span></div>`).join('')}`
     :`<div style="font-size:12px;color:var(--text3);padding:8px 0">Aucun frais depuis le ${jFr(d0)}.</div>`}
-    <div onclick="closeSheet();txPosteFilter='Frais';goP('tx',document.querySelectorAll('.ni')[1])" style="font-size:12.5px;color:var(--blue);cursor:pointer;margin:12px 0 4px">Tout l'historique des frais ›</div>`);
+    <div onclick="closeSheet();txPosteFilter='Frais';goP('tx',document.querySelectorAll('.ni')[1])" style="font-size:12.5px;color:var(--blue);cursor:pointer;margin:12px 0 4px">Tout l'historique des frais de transaction ›</div>`);
 }
 
 // Mes comptes sur l'accueil des poches : le total, et l'accès à la page (ajouter Wave, Orange Money, espèces…)
@@ -4454,7 +4454,7 @@ function virPreview(){
   const sDe=soldeCompte(cDe),sVers=soldeCompte(cVers);
   el.innerHTML=`<div>${esc(cDe.nom)} : ${fmtSigne(sDe)} → <b>${fmtSigne(sDe-amt-frais2)}</b></div>
     <div>${esc(cVers.nom)} : ${fmtSigne(sVers)} → <b>${fmtSigne(sVers+amt)}</b></div>
-    <div style="font-size:11px;color:var(--text2);margin-top:4px;line-height:1.5">${frais2>0?`Les ${fmt(frais2)} F de frais sont comptés dans Frais. `:''}Le virement, lui, n'est ni un revenu ni une dépense.</div>`;
+    <div style="font-size:11px;color:var(--text2);margin-top:4px;line-height:1.5">${frais2>0?`Les ${fmt(frais2)} F de frais sont comptés dans Frais de transaction. `:''}Le virement, lui, n'est ni un revenu ni une dépense.</div>`;
 }
 // Poche qui paie les frais d'un virement : À répartir par défaut s'il suffit, sinon on demande
 function virFraisPoche(frais){
@@ -4545,8 +4545,10 @@ function fraisTotal(){
   const b=document.getElementById('f-cpt-wrap-bal');if(b)b.innerHTML=payBal('add');updResteEnv();
   const f=fraisLire(),a=parseAmt(document.getElementById('f-amt')?.value)||0;
   const po=document.getElementById('f-poste')?.value||'';
-  el.innerHTML=f>0?`Sorti de ${esc(c.nom)} : <b style="color:var(--text)">${fmt(a+f)} F</b>${envOn()&&po?` · pris dans ${esc(po)}, comptés dans Frais`:''}`:'Si l\'opérateur prend des frais, note-les ici : ils seront comptés dans Frais.';
+  el.innerHTML=f>0?`Sorti de ${esc(c.nom)} : <b style="color:var(--text)">${fmt(a+f)} F</b>${envOn()&&po?` · pris dans ${esc(po)}, comptés dans Frais de transaction`:''}`:'Si l\'opérateur prend des frais, note-les ici : ils seront comptés dans Frais de transaction.';
 }
+// Nom affiché d'un poste (la poche « Frais » garde son nom interne, les frais déjà notés suivent)
+function nomP(p){return p==='Frais'?'Frais de transaction':p;}
 function refId(r){return r?(r.id||String(r).split('/').pop()):null;}
 async function assurePocheFrais(){if(!getAllPostes('Dépenses variables').includes('Frais')){(CATS['Dépenses variables']=CATS['Dépenses variables']||[]).push('Frais');await saveSettings();}}
 
@@ -5810,7 +5812,7 @@ function selCat(el,cat,cls){
 }
 function syncPostes(){
   const p=getAllPostes(selCatVal),sel=document.getElementById('f-poste'),prev=sel.value;
-  sel.innerHTML=p.map(x=>`<option>${esc(x)}</option>`).join('');
+  sel.innerHTML=p.map(x=>`<option value="${esc(x)}">${esc(nomP(x))}</option>`).join('');
   if(p.includes(prev))sel.value=prev;
   renderPosteList();
   updReste();
@@ -5968,7 +5970,7 @@ async function delTx(id){
     ov.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:1000;display:flex;align-items:center;justify-content:center;padding:20px;font-family:var(--font)';
     ov.innerHTML=`<div style="background:var(--surf);border-radius:var(--r);padding:22px;max-width:320px;width:100%;border:0.5px solid var(--border2)">
       <div style="font-size:15px;font-weight:600;color:var(--text);margin-bottom:6px">Supprimer la transaction ?</div>
-      <div style="font-size:13px;color:var(--text3);margin-bottom:20px">${esc(tx.poste||'')} · ${tx.amt?parseInt(tx.amt).toLocaleString('fr-FR'):''} F · ${tx.date||''}${fraisLie?`<br>Ses frais (${fmt(fraisLie.amt)} F) seront aussi supprimés.`:''}</div>
+      <div style="font-size:13px;color:var(--text3);margin-bottom:20px">${esc(nomP(tx.poste||''))} · ${tx.amt?parseInt(tx.amt).toLocaleString('fr-FR'):''} F · ${tx.date||''}${fraisLie?`<br>Ses frais (${fmt(fraisLie.amt)} F) seront aussi supprimés.`:''}</div>
       <div style="display:flex;gap:10px">
         <button id="dc-no" style="flex:1;padding:11px;border-radius:10px;border:0.5px solid var(--border);background:var(--surf2);color:var(--text);font-family:var(--font);font-size:13px;cursor:pointer">Annuler</button>
         <button id="dc-yes" style="flex:1;padding:11px;border-radius:10px;border:none;background:var(--red);color:#fff;font-family:var(--font);font-size:13px;font-weight:600;cursor:pointer">Supprimer</button>
@@ -5998,7 +6000,7 @@ function showUndoToast(tx){
   const el=document.getElementById('toast');
   el.innerHTML='';
   const span=document.createElement('span');
-  span.textContent=tx.poste+' supprimée';
+  span.textContent=nomP(tx.poste)+' supprimée';
   const btn=document.createElement('button');
   btn.textContent='Annuler';
   btn.style.cssText='margin-left:12px;padding:3px 10px;background:var(--blue);color:#fff;border:none;border-radius:6px;font-family:var(--font);font-size:12px;font-weight:500;cursor:pointer';
@@ -6085,7 +6087,7 @@ function renderTX(){
   if(banner){
     if(txPosteFilter){
       banner.style.display='flex';
-      if(bannerLabel)bannerLabel.textContent=txPosteFilter;
+      if(bannerLabel)bannerLabel.textContent=nomP(txPosteFilter);
     } else {
       banner.style.display='none';
     }
@@ -6093,7 +6095,7 @@ function renderTX(){
   if(q){
     const qn=q.replace(/[\s\u202f\u00a0.]/g,''),num=/^\d+$/.test(qn);
     const nomsCpt=x=>(x.parts||[]).map(p=>nomCpt(p.compte)).concat(x.compte?[nomCpt(x.compte)]:[]).join(' ').toLowerCase();
-    t=t.filter(x=>num?String(x.amt||'').includes(qn):((x.poste||'').toLowerCase().includes(q)||(x.cmt||'').toLowerCase().includes(q)||(x.cat||'').toLowerCase().includes(q)||nomsCpt(x).includes(q)));
+    t=t.filter(x=>num?String(x.amt||'').includes(qn):(nomP(x.poste||'').toLowerCase().includes(q)||(x.cmt||'').toLowerCase().includes(q)||(x.cat||'').toLowerCase().includes(q)||nomsCpt(x).includes(q)));
   }
   const countEl=document.getElementById('tx-count');
   if(countEl){
@@ -6136,7 +6138,7 @@ function renderTX(){
       return `<div class="txi" onclick="openEditTx('${x.id}')">
         <div class="txic ${cl}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICO[x.cat]||'<circle cx="12" cy="12" r="4"/>'}</svg></div>
         <div class="txin">
-          <div class="txp">${hi(x.poste||'',q)}</div>
+          <div class="txp">${hi(nomP(x.poste||''),q)}</div>
           <div class="txm">${meta}</div>
           ${badge?'<div style="font-size:11px;margin-top:2px">'+badge+'</div>':''}
         </div>
@@ -7082,7 +7084,7 @@ function renderTrash(){
   el.innerHTML=trashBin.map(t=>`
     <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:0.5px solid var(--border)">
       <div>
-        <div style="font-size:13px;font-weight:500;color:var(--text)">${esc(t.poste)}</div>
+        <div style="font-size:13px;font-weight:500;color:var(--text)">${esc(nomP(t.poste))}</div>
         <div style="font-size:11px;color:var(--text3);margin-top:2px">${t.date} · ${new Intl.NumberFormat('fr-FR').format(t.amt)} F · ${(()=>{const left=Math.max(0,Math.round((TRASH_TTL-(Date.now()-new Date(t.deletedAt).getTime()))/60000));return left>0?'expire dans '+left+' min':'expire bientôt';})()}</div>
       </div>
       <button data-id="${t.id}" class="restore-btn"
@@ -7148,7 +7150,7 @@ function openEditTx(id){
 function syncEditPostes(selected){
   const cat=document.getElementById('e-cat').value;
   const ps=getAllPostes(cat);
-  document.getElementById('e-poste').innerHTML=ps.map(p=>`<option ${p===selected?'selected':''}>${esc(p)}</option>`).join('');
+  document.getElementById('e-poste').innerHTML=ps.map(p=>`<option value="${esc(p)}" ${p===selected?'selected':''}>${esc(nomP(p))}</option>`).join('');
 }
 function closeEditTx(){
   document.getElementById('edit-modal').style.display='none';

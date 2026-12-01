@@ -28,7 +28,7 @@ try:
     chk('soldes après achat 10 000 + 100 de frais',sold(),{'Wave':289900,'Orange Money':30000,'Espèces':10000})
     C=pg.evaluate("(()=>{const c=envCalc();return{ali:c.sol['Alimentation'],frais:c.sol['Frais']||0,ar:c.ar,ecart:envEcart(),poche:c.P.vari.includes('Frais')}})()")
     chk('poches : Alimentation −10 100, Frais compteur (0, pas une poche), écart 0',C,{'ali':-10100,'frais':0,'ar':340000,'ecart':0,'poche':False})
-    chk('accueil : ligne compteur Frais 100 F','Frais\ncompteur · rien à remplir\n100 F' in N(pg.evaluate("(goP('dash',document.querySelectorAll('.ni')[0]),document.getElementById('env-dash').innerText)")),True)
+    chk('accueil : ligne compteur Frais 100 F','Frais de transaction\ncompteur · rien à remplir\n100 F' in N(pg.evaluate("(goP('dash',document.querySelectorAll('.ni')[0]),document.getElementById('env-dash').innerText)")),True)
     pg.evaluate("goP('add',document.querySelectorAll('.ni')[2])");pg.wait_for_timeout(200)
     f=pg.evaluate("txs.find(t=>t.frais==='pay')");m=pg.evaluate("txs.find(t=>t.poste==='Alimentation')")
     chk('frais liés à l\'achat',(f['fraisDe']==m['id'],f['cmt'],f['compte']),(True,'Frais Wave · Marché','w'))
