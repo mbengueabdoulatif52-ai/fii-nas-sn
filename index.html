@@ -1742,7 +1742,7 @@ async function effacerBudgets(){
 // ═══════════════ MISES À JOUR ═══════════════
 // APP_VERSION est comparée à /version.json. Une version plus récente en ligne → bandeau « Mettre à jour ».
 // APP_NOTES : nouveautés de cette version, montrées une fois après la mise à jour (vide = correction discrète).
-const APP_VERSION='90';
+const APP_VERSION='91';
 const APP_NOTES=[]; // version 39 : correction foyers // version 36 : corrections de l'audit // version 31 : correction discrète // version 29 : petite amélioration, pas de fenêtre « Quoi de neuf »
 let majDispo=null,majPlusTard=false;
 async function verifMaj(){
@@ -1834,11 +1834,13 @@ function envPostes(){const fc=fraisCompteur(),sans=L=>fc?L.filter(p=>p!=='Frais'
 // ── Frais (Wave, OM, virements) : « Frais » est un compteur, pas une poche à remplir. Chaque frais sort de la poche
 // de l'opération (t.fraisPoste : l'achat, ou celle choisie au virement) ; sans poche notée, d'« À répartir ».
 // Si de l'argent a été rangé dans « Frais » avant ce fonctionnement, elle reste une poche jusqu'à ce qu'il en soit sorti.
-function fraisCompteur(){let n=0;((env&&env.mv)||[]).forEach(m=>{if(m.vers==='Frais')n+=m.amt||0;if(m.de==='Frais')n-=m.amt||0;});return n===0;}
+let _fcC=null;
+function fraisCompteur(){const L=(env&&env.mv)||[];if(_fcC&&_fcC.L===L&&_fcC.n===L.length)return _fcC.v;
+  let n=0;L.forEach(m=>{if(m.vers==='Frais')n+=m.amt||0;if(m.de==='Frais')n-=m.amt||0;});_fcC={L,n:L.length,v:n===0};return _fcC.v;}
 function estFrais(t){return t.poste==='Frais'&&ENV_DEP.includes(t.cat);}
 // Poche qui supporte une dépense dans le calcul des poches
 function posteEnv(t){if(!estFrais(t)||!fraisCompteur())return t.poste;const p=t.fraisPoste;
-  return p&&p!==ENV_AR&&p!=='Frais'&&Object.values(CATS).some(L=>(L||[]).includes(p))?p:ENV_AR;}
+  return p&&p!==ENV_AR&&p!=='Frais'?p:ENV_AR;}
 // lim (facultatif) : la situation au début de ce jour (transactions et mouvements strictement avant)
 function envCalc(lim){
   // La poche Épargne est une poche comme les autres : on y range ce qu'on prévoit d'épargner.
@@ -2136,7 +2138,7 @@ function envListePoches(L){
     const V=[...rouges,...reste.slice(0,ENV_NB_ACCUEIL)];
     return `<div class="ed-tt" style="margin:2px 0 2px"><span>Mes poches</span></div>
       ${V.length?V.map(envLigne).join(''):'<div style="font-size:12.5px;color:var(--text3);padding:8px 0">Tes poches sont vides. Répartis ton argent pour commencer.</div>'}
-      ${fraisLigne()}
+      ${fraisLigne()}${orphLignes()}
       ${tot>V.length?`<div style="text-align:center;padding:9px 0 7px"><button class="ed-lk" onclick="envToutBasculer()">Toutes les poches (${tot}) ›</button></div>`:''}`;
   }
   const groupe=(k,titre,ps)=>{
@@ -2150,8 +2152,16 @@ function envListePoches(L){
       ${pli(k+'p',`<span style="color:var(--green)">✓ ${pay.length} payée${pay.length>1?'s':''} ›</span>`,pay)}`;
   };
   return `<div class="ed-tt" style="margin:2px 0 0"><span>Mes poches</span><button class="ed-lk" onclick="envToutBasculer()">Réduire ‹</button></div>
-    ${groupe('c','Dépenses courantes',P.vari)}${groupe('f','Dépenses fixes',P.fix)}${groupe('e','Épargne',P.epa)}${fraisLigne(true)}<div style="height:6px"></div>`;
+    ${groupe('c','Dépenses courantes',P.vari)}${groupe('f','Dépenses fixes',P.fix)}${groupe('e','Épargne',P.epa)}${fraisLigne(true)}${orphLignes()}<div style="height:6px"></div>`;
 }
+// Poches supprimées dont le solde n'est pas nul (supprimées avant qu'on l'empêche) : l'argent compte toujours
+function envOrphelines(C){C=C||envCalc();const P=C.P,vus=new Set([...P.fix,...P.vari,...P.epa]);
+  return Object.entries(C.sol).filter(([p,v])=>v!==0&&!vus.has(p)&&!(p==='Frais'&&fraisCompteur())).map(([p,v])=>({p,v}));}
+function orphLignes(){const L=envOrphelines();if(!L.length)return'';
+  return L.map(o=>`<div class="ed-ln" onclick="${o.v>0?`openDeplacer(${jsa(o.p)},null)`:`openDeplacer(null,${jsa(o.p)})`}" style="gap:11px;padding:6px 0">
+    <span style="color:var(--amber);display:flex">${envIco(envIcone(o.p),17)}</span>
+    <div style="flex:1;min-width:0"><div style="font-size:13px">${esc(o.p)} <span style="font-size:11px;color:var(--text3)">· poche supprimée</span></div><div style="font-size:10.5px;color:var(--amber)">${o.v>0?'Touche pour déplacer cet argent':'Touche pour combler'}</div></div>
+    <b style="font-size:13.5px;${o.v<0?'color:var(--red)':''}">${envMont(o.v)}</b></div>`).join('');}
 function fraisPeriode(){const d0=envDebutPeriode();return txEnv().filter(t=>estFrais(t)&&t.date>=d0&&t.date<=todayStr());}
 function fraisLigne(bord){
   if(!fraisCompteur())return'';const L=fraisPeriode();if(!L.length)return'';
@@ -2543,10 +2553,10 @@ function openEnv(p){
     ${mvs.map(m=>lig(esc(m.lib),jFr(m.d),(m.v<0?'−':'+')+fmt(Math.abs(m.v)),m.puise?'var(--amber)':m.v<0?null:'var(--green)')).join('')}
     ${reportDebut?lig(d0===env.depart?'Au démarrage':'Reporté de la période d\'avant',jFr(d0),fmtSigne(reportDebut).replace(' F',''),reportDebut<0?'var(--red)':null):''}
     <div onclick="closeSheet();txPosteFilter=${jsa(p)};goP('tx',document.querySelectorAll('.ni')[1])" style="font-size:12.5px;color:var(--blue);cursor:pointer;margin:12px 0 4px">Tout l'historique de ${esc(p)} ›</div>
-    <div class="fgrp" style="margin-top:10px"><div class="flbl">Montant habituel ${epa?'à verser':'pour la période'}</div><div style="display:flex;gap:8px"><input class="finp" id="ev-h" inputmode="numeric" value="${h?Number(h).toLocaleString('fr-FR').replace(/\u202f/g,' '):''}" oninput="fmtAmtInput(this)" placeholder="0"><button onclick="envSetHabit(${jsa(p)})" style="padding:0 14px;border-radius:var(--rs);border:1px solid var(--border2);background:none;color:var(--blue);font-weight:600;cursor:pointer;font-family:var(--font)">OK</button></div>
-      <div style="font-size:11px;color:var(--text3);margin-top:4px">Utilisé par « Comme d'habitude » quand tu répartis.</div></div>`);
+    <div class="fgrp" style="margin-top:10px"><div class="flbl">Montant prévu ${epa?'à verser':'pour la période'}</div><div style="display:flex;gap:8px"><input class="finp" id="ev-h" inputmode="numeric" value="${h?Number(h).toLocaleString('fr-FR').replace(/\u202f/g,' '):''}" oninput="fmtAmtInput(this)" placeholder="0"><button onclick="envSetHabit(${jsa(p)})" style="padding:0 14px;border-radius:var(--rs);border:1px solid var(--border2);background:none;color:var(--blue);font-weight:600;cursor:pointer;font-family:var(--font)">OK</button></div>
+      <div style="font-size:11px;color:var(--text3);margin-top:4px">Utilisé par « Tout remplir comme prévu » et le bouton « + » quand tu répartis.</div></div>`);
 }
-async function envSetHabit(p){const v=parseAmt(document.getElementById('ev-h').value);env.habit=env.habit||{};if(v>0)env.habit[p]=v;else delete env.habit[p];await envSave();toast('Montant habituel enregistré');openEnv(p);}
+async function envSetHabit(p){const v=parseAmt(document.getElementById('ev-h').value);env.habit=env.habit||{};if(v>0)env.habit[p]=v;else delete env.habit[p];await envSave();toast('Montant prévu enregistré');openEnv(p);}
 
 // ── Déplacer / combler / puiser : un seul écran. Liste déroulante aux couleurs de l'appli (groupes :
 // dans le rouge, dernières utilisées, autres, épargne et à répartir), montant pré-rempli, effet affiché.
@@ -2618,7 +2628,7 @@ function dpChoisir(p){
   const def=Math.min(dispo,besoin||gap||dispo);
   const fa=x=>x?Number(x).toLocaleString('fr-FR').replace(/ /g,' '):'';
   document.getElementById('dp-amt').value=fa(def);
-  document.getElementById('dp-pour').textContent=besoin&&def===besoin?`pour remettre ${nom(vers)} à zéro`:gap&&def===gap?`pour remplir ${nom(vers)} jusqu'à son montant habituel`:'';
+  document.getElementById('dp-pour').textContent=besoin&&def===besoin?`pour remettre ${nom(vers)} à zéro`:gap&&def===gap?`pour remplir ${nom(vers)} jusqu'à son montant prévu`:'';
   const rap=[...new Set([besoin,gap,Math.round(dispo/2/500)*500,dispo].filter(x=>x>0&&x<=dispo))].sort((a,b)=>a-b).slice(0,4);
   document.getElementById('dp-rapides').innerHTML=rap.map(x=>`<button onclick="document.getElementById('dp-amt').value='${fa(x)}';document.getElementById('dp-pour').textContent='';dpMaj()" style="border:1px solid var(--border2);background:none;border-radius:16px;padding:6px 11px;font-size:12px;color:var(--text2);cursor:pointer;font-family:var(--font)">${x===dispo?'Tout ('+fmt(x)+')':fmt(x)}</button>`).join('');
   dpMaj();
@@ -2655,12 +2665,13 @@ function renderEnvPage(){
     return `<div class="card"><div style="display:flex;justify-content:space-between;margin-bottom:4px"><span style="font-size:13px;font-weight:600;color:var(--text)">${t}</span><b style="color:${tot<0?'var(--red)':'var(--text)'}">${fmtSigne(tot)}</b></div>
     ${ps.map(p=>{const s=C.sol[p]||0,h=envHabit(p),dep=C.depense[p]||0;const pret=P.fix.includes(p)&&s===0&&dep>0;
       return `<div onclick="openEnv(${jsa(p)})" style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--border);cursor:pointer">
-        ${envBadge(p,C)}<div style="min-width:0;flex:1"><div style="font-size:13px;color:${s<0?'var(--red)':'var(--text)'}">${esc(p)}</div><div style="font-size:11px;color:var(--text3)">${h?'habituel '+fmt(h):'pas de montant habituel'}${dep?' · dépensé '+fmt(dep):''}${P.epa.includes(p)?' · de côté '+fmt(C.cote[p]||0):''}${P.epa.includes(p)&&C.verse[p]?' · versé '+fmt(C.verse[p]):''}</div></div>
+        ${envBadge(p,C)}<div style="min-width:0;flex:1"><div style="font-size:13px;color:${s<0?'var(--red)':'var(--text)'}">${esc(p)}</div><div style="font-size:11px;color:var(--text3)">${h?'prévu '+fmt(h):'pas de montant habituel'}${dep?' · dépensé '+fmt(dep):''}${P.epa.includes(p)?' · de côté '+fmt(C.cote[p]||0):''}${P.epa.includes(p)&&C.verse[p]?' · versé '+fmt(C.verse[p]):''}</div></div>
         <div style="font-size:13.5px;font-weight:600;white-space:nowrap;color:${s<0?'var(--red)':pret?'var(--green)':'var(--text)'}">${pret?'payé ✓':fmtSigne(s)}</div></div>`;}).join('')}</div>`;};
   el.innerHTML=`<div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:10px">
       <div><div style="font-size:11.5px;color:var(--text2)">À répartir</div><div style="font-size:22px;font-weight:700;color:${C.ar<0?'var(--red)':'var(--text)'}">${fmtSigne(C.ar)}</div></div>
       ${C.ar>0?`<button onclick="openRepartir()" style="background:var(--blue);color:#fff;border:none;border-radius:9px;padding:10px 16px;font-size:13px;font-weight:600;cursor:pointer;font-family:var(--font)">Répartir</button>`:''}</div>
     ${bloc('Dépenses fixes',P.fix)}${bloc('Dépenses courantes',P.vari)}${bloc('Épargne',P.epa,true)}
+    ${(()=>{const x=fraisLigne()+orphLignes();return x?`<div class="card">${x}</div>`:''})()}
     <div class="card" onclick="openEnvDepart()" style="cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:10px">
       <div><div style="font-size:11.5px;color:var(--text2)">Point de départ · ${jFr(env.depart)}</div><div style="font-size:15px;font-weight:600;color:var(--text)">${fmt(envDepartTotal())} F</div>
       <div style="font-size:11px;color:var(--text3)">${Object.keys(env.initial||{}).length?'dont épargne '+fmt(Object.values(env.initial).reduce((a,b)=>a+b,0))+' F':'ton argent au démarrage'}</div></div>
@@ -6589,6 +6600,8 @@ async function addCP(cat){
   await saveSettings();syncPostes();renderCPUI();toast('Poste ajouté ✓');
 }
 async function removePoste(cat,p){
+  if(envOn()&&cat!=='Revenu'){const s=envCalc().sol[p]||0;
+    if(s!==0){await confirmer(`La poche « ${nomP(p)} » ${s>0?'contient '+fmt(s)+' F':'est dans le rouge de '+fmt(-s)+' F'}.\n${s>0?'Déplace d\'abord cet argent (vers « À répartir » ou une autre poche)':'Comble-la d\'abord'}, puis supprime-la.`,'Compris');return;}}
   const isDefault=(DEFAULT_CATS[cat]||[]).includes(p);
   if(isDefault){
     if(!await confirmer('Supprimer le poste « '+p+' » ?\nLes transactions existantes ne seront pas affectées.','Supprimer'))return;
@@ -7193,6 +7206,9 @@ async function saveEditTx(){
   try{
     // merge : on garde ts (ordre d'origine), createdBy, source… ; on note la date de modification
     await setDoc(doc(db,dataPath()+'/transactions/'+editingId),Object.assign({amt:Math.round(amt),date,cat,poste,cmt,updatedAt:new Date().toISOString()},payObj,{objectif:null}),{merge:true});
+    // Ses frais de paiement suivent l'achat : même poche, même date, même compte (s'il est payé avec un seul compte)
+    const fl=txs.find(t=>t.frais==='pay'&&t.fraisDe===editingId);
+    if(fl){const maj={fraisPoste:poste,date};if(payObj.compte)maj.compte=payObj.compte;await setDoc(doc(db,dataPath()+'/transactions/'+fl.id),maj,{merge:true});}
   }catch(e){toast('⚠ Modification non enregistrée : '+e.message);return;}
   closeEditTx();
   toast('Transaction modifiée ✓');
