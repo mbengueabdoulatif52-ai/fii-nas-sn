@@ -1742,7 +1742,7 @@ async function effacerBudgets(){
 // ═══════════════ MISES À JOUR ═══════════════
 // APP_VERSION est comparée à /version.json. Une version plus récente en ligne → bandeau « Mettre à jour ».
 // APP_NOTES : nouveautés de cette version, montrées une fois après la mise à jour (vide = correction discrète).
-const APP_VERSION='89';
+const APP_VERSION='90';
 const APP_NOTES=[]; // version 39 : correction foyers // version 36 : corrections de l'audit // version 31 : correction discrète // version 29 : petite amélioration, pas de fenêtre « Quoi de neuf »
 let majDispo=null,majPlusTard=false;
 async function verifMaj(){
@@ -2449,39 +2449,59 @@ let _rep={};
 function openRepartir(){
   if(!envOn())return;
   const C=envCalc(),P=C.P;_rep={};
-  const ligne=(p,cat)=>{const s=C.sol[p]||0,h=envHabit(p);
-    return `<div style="display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--border)">
-      <div style="flex:1;min-width:0"><div style="font-size:13px;color:${s<0?'var(--red)':'var(--text)'};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(p)}</div>
-      <div style="font-size:11px;color:var(--text3)">a ${fmtSigne(s)}${h?` · habituel ${fmt(h)}`:''}</div></div>
-      <input class="finp" data-rp="${esc(p)}" inputmode="numeric" style="width:110px;text-align:right;padding:8px 10px" placeholder="0" oninput="fmtAmtInput(this);repMaj()"></div>`;};
-  const bloc=(t,ps)=>ps.length?`<div style="font-size:11px;color:var(--text3);text-transform:uppercase;letter-spacing:.4px;margin:12px 0 2px">${t}</div>${ps.map(p=>ligne(p)).join('')}`:'';
-  openSheet(sheetHead('Répartir '+fmt(Math.max(0,C.ar))+' F')+`
-    <div style="font-size:12px;color:var(--text2);margin-bottom:10px">Donne un rôle à chaque franc. Ce que tu ne répartis pas reste dans « À répartir ».</div>
-    <button onclick="repHabitude()" style="width:100%;padding:10px;border-radius:var(--rs);border:1.5px solid var(--blue);background:none;color:var(--blue);font-size:13px;font-weight:600;cursor:pointer;font-family:var(--font)">↺ Comme d'habitude</button>
-    <div style="font-size:11px;color:var(--text3);margin-top:5px">Remet à zéro les poches dans le rouge, remplit les autres jusqu'à leur montant habituel, puis verse l'épargne habituelle.</div>
-    ${bloc('Dépenses fixes',P.fix)}${bloc('Dépenses courantes',P.vari)}${bloc('Épargne',P.epa)}
-    <div id="rp-reste" style="position:sticky;bottom:-24px;background:var(--surf);padding:12px 0 4px;margin-top:8px"></div>
-    <button class="btn-p" id="rp-go" onclick="repValider()">Valider la répartition</button>`);
+  // Poches à compléter : dans le rouge, ou avec un montant prévu. Les autres sont repliées.
+  const tous=[...P.fix,...P.vari,...P.epa],aComp=tous.filter(p=>(C.sol[p]||0)<0||envHabit(p)>0),autres=tous.filter(p=>!aComp.includes(p));
+  const ligne=p=>{const s=C.sol[p]||0,h=envHabit(p),epa=P.epa.includes(p),b=repBesoin(p,C);
+    const sous=s<0?`<div style="font-size:11.5px;color:var(--red)">Dans le rouge : ${fmtSigne(s)}</div>${h?`<div style="font-size:11px;color:var(--text3)">Prévu ${fmt(h)} F</div>`:''}`
+      :`<div style="font-size:11.5px;color:var(--text3)">${[s>0||!h?`Contient ${fmt(s)} F`:'',h?`prévu ${fmt(h)} F`:''].filter(Boolean).join(' · ').replace(/^./,c=>c.toUpperCase())}</div>`;
+    return `<div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--border)">
+      <span style="color:${s<0?'var(--red)':'var(--text2)'};display:flex">${envIco(envIcone(p),18)}</span>
+      <div style="flex:1;min-width:0"><div style="font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(nomP(p))}${epa?' <span style="font-size:11px;color:var(--text3)">· épargne</span>':''}</div>${sous}</div>
+      <div style="text-align:right;flex-shrink:0">
+        <input class="finp" data-rp="${esc(p)}" inputmode="numeric" style="width:104px;text-align:right;padding:7px 10px" placeholder="0" oninput="fmtAmtInput(this);repMaj()">
+        <div data-rp-res="${esc(p)}" style="font-size:11px;margin-top:3px;min-height:14px">${b>0?`<button type="button" onclick="repMettre(${jsa(p)},${b})" style="background:none;border:none;color:var(--blue);font-size:12px;font-weight:600;cursor:pointer;padding:0;font-family:var(--font)">+ ${fmt(b)}</button>`:''}</div>
+      </div></div>`;};
+  const totPrevu=aComp.reduce((x,p)=>x+repBesoin(p,C),0);
+  openSheet(sheetHead('Répartir')+`
+    <div id="rp-reste" style="position:sticky;top:-24px;z-index:2;background:var(--surf);padding:2px 0 10px"></div>
+    ${totPrevu>0?`<button onclick="repHabitude()" style="width:100%;padding:10px;border-radius:var(--rs);border:1.5px solid var(--blue);background:none;color:var(--blue);font-size:13px;font-weight:600;cursor:pointer;font-family:var(--font)">Tout remplir comme prévu · ${fmt(totPrevu)} F</button>
+    ${totPrevu>C.ar?`<div style="font-size:11.5px;color:var(--amber);margin-top:5px">Il manque ${fmt(totPrevu-Math.max(0,C.ar))} F pour tout remplir comme prévu : le rouge est comblé d'abord.</div>`:''}`:''}
+    ${aComp.length?`<div style="font-size:11px;color:var(--text3);text-transform:uppercase;letter-spacing:.4px;margin:14px 0 2px">À compléter · ${aComp.length}</div>${aComp.map(ligne).join('')}`:''}
+    ${autres.length?`<div onclick="const z=document.getElementById('rp-autres'),o=z.style.display==='none';z.style.display=o?'block':'none';this.querySelector('.ch').textContent=o?'▴':'▾'" style="display:flex;justify-content:space-between;align-items:center;cursor:pointer;font-size:12.5px;color:var(--text2);padding:12px 0 6px">
+      <span>${aComp.length?'Autres poches':'Mes poches'} · ${autres.length} <span style="color:var(--text3)">${aComp.length?'(sans montant prévu)':''}</span></span><span class="ch">${aComp.length?'▾':'▴'}</span></div>
+      <div id="rp-autres" style="display:${aComp.length?'none':'block'}">${autres.map(ligne).join('')}</div>`:''}
+    <div style="font-size:11px;color:var(--text3);margin:12px 0 10px;line-height:1.5">Ce que tu ne ranges pas reste dans « À répartir ». Pour fixer le montant prévu d'une poche, touche-la sur l'accueil.</div>
+    <button class="btn-p" id="rp-go" onclick="repValider()">Ranger</button>`);
   repMaj();
 }
+// Ce qu'il faut mettre pour arriver au montant prévu (rouge comblé compris) ; sans montant prévu, combler le rouge
+function repBesoin(p,C){const s=(C||envCalc()).sol[p]||0,h=envHabit(p);return Math.max(0,(h>0?h:0)-s);}
+function repMettre(p,v){const i=document.querySelector(`[data-rp="${CSS.escape(p)}"]`);if(!i)return;i.value=fmtSansMasque(v);repMaj();}
 function repVals(){const r={};document.querySelectorAll('[data-rp]').forEach(i=>{const v=parseAmt(i.value);if(v>0)r[i.dataset.rp]=v;});return r;}
 function repMaj(){
-  const C=envCalc(),r=repVals(),tot=Object.values(r).reduce((s,v)=>s+v,0),reste=C.ar-tot,el=document.getElementById('rp-reste');if(!el)return;
-  el.innerHTML=reste<0?`<div style="display:flex;justify-content:space-between;font-size:13px;color:var(--red);font-weight:600"><span>Tu répartis plus que tu n'as</span><span>${fmt(-reste)} F de trop</span></div>`
-    :reste===0?`<div style="display:flex;justify-content:space-between;font-size:13px;color:var(--green);font-weight:600"><span>Tout est réparti</span><span>0 F restant</span></div>`
-    :`<div style="display:flex;justify-content:space-between;font-size:13px;color:var(--text2)"><span>Reste à répartir</span><b style="color:var(--text)">${fmt(reste)} F</b></div>`;
-  const b=document.getElementById('rp-go');if(b)b.disabled=reste<0||tot<=0;
+  const C=envCalc(),r=repVals(),tot=Object.values(r).reduce((s,v)=>s+v,0),dispo=Math.max(0,C.ar),reste=C.ar-tot,el=document.getElementById('rp-reste');if(!el)return;
+  const pct=dispo>0?Math.min(100,Math.round(tot/dispo*100)):0;
+  el.innerHTML=`<div style="background:var(--surf2);border-radius:var(--rs);padding:10px 12px">
+    <div style="display:flex;justify-content:space-between;align-items:baseline"><span style="font-size:12.5px;color:var(--text2)">${reste<0?'Tu ranges plus que tu n\'as':'Reste à répartir'}</span>
+      <b style="font-size:19px;color:${reste<0?'var(--red)':reste===0&&tot>0?'var(--green)':'var(--text)'}">${reste<0?fmt(-reste)+' F de trop':fmt(reste)+' F'}</b></div>
+    <div style="height:6px;background:var(--border);border-radius:3px;margin:8px 0 4px;overflow:hidden"><div style="height:6px;width:${reste<0?100:pct}%;background:${reste<0?'var(--red)':'var(--blue)'}"></div></div>
+    <div style="font-size:11px;color:var(--text3)">${fmt(tot)} F rangés sur ${fmt(dispo)} F</div></div>`;
+  // Résultat sous chaque montant tapé ; sinon, le raccourci « + montant prévu »
+  document.querySelectorAll('[data-rp-res]').forEach(z=>{const p=z.dataset.rpRes,v=r[p]||0;
+    if(!v){const b=repBesoin(p,C);z.innerHTML=b>0?`<button type="button" onclick="repMettre(${jsa(p)},${b})" style="background:none;border:none;color:var(--blue);font-size:12px;font-weight:600;cursor:pointer;padding:0;font-family:var(--font)">+ ${fmt(b)}</button>`:'';return;}
+    const ap=(C.sol[p]||0)+v,h=envHabit(p);
+    z.innerHTML=ap<0?`<span style="color:var(--red)">→ ${fmtSigne(ap)}</span>`:h>0&&ap<h?`<span style="color:var(--amber)">→ ${fmt(ap)} F · ${fmt(h-ap)} de moins</span>`:`<span style="color:var(--green)">→ ${fmt(ap)} F</span>`;});
+  const b=document.getElementById('rp-go');if(b){b.disabled=reste<0||tot<=0;b.textContent=tot>0?'Ranger '+fmt(tot)+' F':'Ranger';}
 }
 function repHabitude(){
   const C=envCalc(),P=C.P;let dispo=Math.max(0,C.ar);const r={};
   const mettre=(p,v)=>{v=Math.min(v,dispo);if(v>0){r[p]=(r[p]||0)+v;dispo-=v;}};
   [...P.fix,...P.vari,...P.epa].forEach(p=>{const s=C.sol[p]||0;if(s<0)mettre(p,-s);});          // 1. combler le rouge
-  [...P.fix,...P.vari].forEach(p=>{const s=Math.max(0,C.sol[p]||0),h=envHabit(p);if(h>s)mettre(p,h-s);}); // 2. remplir jusqu'à l'habituel
-  P.epa.forEach(p=>mettre(p,envHabit(p)));                                                          // 3. épargne habituelle
+  [...P.fix,...P.vari,...P.epa].forEach(p=>{const s=Math.max(0,C.sol[p]||0),h=envHabit(p);if(h>s)mettre(p,h-s);}); // 2. remplir jusqu'au prévu (épargne comprise)
   const fa=v=>v?Number(v).toLocaleString('fr-FR').replace(/ /g,' '):'';
   document.querySelectorAll('[data-rp]').forEach(i=>i.value=fa(r[i.dataset.rp]));
   repMaj();
-  if(!Object.keys(r).length)toast(C.ar>0?'Aucun montant habituel : remplis à la main, ou règle-les dans l\'onglet Poches':'Rien à répartir');
+  if(!Object.keys(r).length)toast(C.ar>0?'Aucun montant prévu : remplis à la main':'Rien à répartir');
 }
 async function repValider(){
   const r=repVals(),C=envCalc(),tot=Object.values(r).reduce((s,v)=>s+v,0);

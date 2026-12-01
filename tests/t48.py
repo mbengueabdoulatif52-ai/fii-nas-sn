@@ -24,7 +24,7 @@ try:
     pg.click('#es-go');pg.wait_for_timeout(900)
     C=E(pg,"(()=>{const C=envCalc();return{ar:C.ar,tot:C.tot,tab:C.sol['Tabaski']}})()");print('après démarrage:',C)
     print('répartir ouvert:','Répartir' in pg.inner_text('#cpt-sheet'))
-    pg.click('text=Comme d\'habitude');pg.wait_for_timeout(200);print('reste:',pg.inner_text('#rp-reste').replace('\n',' '))
+    pg.click('text=Tout remplir comme prévu');pg.wait_for_timeout(200);print('reste:',pg.inner_text('#rp-reste').replace('\n',' '))
     pg.click('#rp-go');pg.wait_for_timeout(500)
     C=E(pg,"(()=>{const C=envCalc();return{ar:C.ar,tot:C.tot,sol:C.sol}})()");print('après répartition:',C)
     print('accueil:',pg.inner_text('#env-dash').replace('\n',' | ')[:220])
