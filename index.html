@@ -1515,6 +1515,12 @@ async function recurEcrire(r,dates,amt,compte){
     const t={amt,date,cat:r.cat,poste:r.poste,cmt:r.cmt||'',recur:r.id,ts:new Date().toISOString(),createdBy:userName,createdById:uid};
     if(compte)t.compte=compte;
     await setDoc(doc(db,dataPath()+'/transactions/rec_'+r.id+'_'+date),t);
+    // Frais Wave / OM notés avec la répétition : repris à chaque fois si on paie avec un compte mobile
+    const cf=compte&&comptes.find(c=>c.id===compte);
+    if(r.frais>0&&cf&&CPT_MOBILE.includes(cf.type)&&r.cat!=='Revenu'&&!txs.some(x=>x.id==='recf_'+r.id+'_'+date)){
+      await assurePocheFrais();
+      await setDoc(doc(db,dataPath()+'/transactions/recf_'+r.id+'_'+date),{amt:r.frais,date,cat:'Dépenses variables',poste:'Frais',cmt:'Frais '+cf.nom+' · '+(r.cmt||r.poste),compte,frais:'pay',fraisDe:'rec_'+r.id+'_'+date,fraisPoste:r.poste,ts:t.ts,createdBy:userName,createdById:uid});
+    }
   }
 }
 // Mode « tout seul » : lancé quand transactions et réglages sont chargés
@@ -1552,12 +1558,13 @@ function renderFormRecur(){
   }
   w.innerHTML=h;
 }
-async function recurDepuisForm(data){
+async function recurDepuisForm(data,frais){
   if(!fRec.on)return;
   const d=dJ(data.date);
   const r={id:'r'+Date.now().toString(36),amt:data.amt,cat:data.cat,poste:data.poste,cmt:data.cmt||'',freq:fRec.freq,
     jour:fRec.freq==='semaine'?fRec.jour:d.getDate(),debut:data.date,dernier:data.date,auto:fRec.auto,pause:false};
   if(data.compte)r.compte=data.compte;
+  if(frais>0)r.frais=frais;
   recur.push(r);fRec={on:false,freq:'mois',jour:null,auto:false};
   try{await saveSettings();}catch(e){toast('⚠ Répétition non enregistrée : '+e.message);}
 }
@@ -1569,7 +1576,7 @@ function renderRecurDash(){
   if(!dues.length||!isAdmin()){el.innerHTML='';return;}
   const rows=dues.map(({r,dates})=>{
     const jc=x=>JSEM_C[dJ(x).getDay()]+' '+dJ(x).getDate(),n=dates.length,lib=n>1?`${n} ${r.freq==='semaine'?'semaines':r.freq==='mois'?'mois':'jours'} · ${n===2?jc(dates[0])+' et '+jc(dates[1]):'du '+jc(dates[0])+' au '+jc(dates[n-1])}`:(dates[0]===todayStr()?'aujourd\'hui':JSEM[dJ(dates[0]).getDay()]+' '+dJ(dates[0]).getDate());
-    const cpt=r.compte&&modules.comptes?' · '+esc(nomCpt(r.compte)):'';
+    const cpt=(r.compte&&modules.comptes?' · '+esc(nomCpt(r.compte)):'')+(r.frais>0?' · + '+fmt(r.frais)+' F de frais':'');
     return `<div style="display:flex;align-items:center;gap:10px;padding:9px 0;border-top:0.5px solid var(--border)">
       <div style="flex:1;min-width:0;cursor:pointer" onclick="openRecurConfirm(${jsa(r.id)})"><div style="font-size:13.5px;color:var(--text)">${esc(r.poste)}${r.cat==='Revenu'?' <span style="font-size:11px;color:var(--green)">revenu</span>':''}</div>
         <div style="font-size:11px;color:var(--text3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${lib}${cpt}</div></div>
@@ -1742,7 +1749,7 @@ async function effacerBudgets(){
 // ═══════════════ MISES À JOUR ═══════════════
 // APP_VERSION est comparée à /version.json. Une version plus récente en ligne → bandeau « Mettre à jour ».
 // APP_NOTES : nouveautés de cette version, montrées une fois après la mise à jour (vide = correction discrète).
-const APP_VERSION='92';
+const APP_VERSION='93';
 const APP_NOTES=[]; // version 39 : correction foyers // version 36 : corrections de l'audit // version 31 : correction discrète // version 29 : petite amélioration, pas de fenêtre « Quoi de neuf »
 let majDispo=null,majPlusTard=false;
 async function verifMaj(){
@@ -1829,7 +1836,10 @@ const ENV_AR='_';
 function envOn(){return !!(env&&env.actif&&!espace);}
 const ENV_DEP=['Dépenses fixes','Dépenses variables'];
 // Une transaction compte si elle est datée après le départ, ou du jour du départ mais notée après
-function txEnv(){if(!env)return[];const d0=env.depart,ids=new Set(env.ids0||[]);return txs.filter(t=>t.date&&(t.date>d0||(t.date===d0&&!ids.has(t.id))));}
+// Règle commune (poches, comptes, dettes) : une opération datée dans le futur ne compte qu'à partir de sa date.
+// Elle reste visible dans l'historique, marquée « à venir ».
+function aVenir(d){return !!d&&d>todayStr();}
+function txEnv(){if(!env)return[];const d0=env.depart,ids=new Set(env.ids0||[]);return txs.filter(t=>t.date&&!aVenir(t.date)&&(t.date>d0||(t.date===d0&&!ids.has(t.id))));}
 function envPostes(){const fc=fraisCompteur(),sans=L=>fc?L.filter(p=>p!=='Frais'):L;return{fix:sans(getAllPostes('Dépenses fixes')),vari:sans(getAllPostes('Dépenses variables')),epa:getAllPostes('Epargne')};}
 // ── Frais (Wave, OM, virements) : « Frais » est un compteur, pas une poche à remplir. Chaque frais sort de la poche
 // de l'opération (t.fraisPoste : l'achat, ou celle choisie au virement) ; sans poche notée, d'« À répartir ».
@@ -1870,7 +1880,7 @@ function envCalc(lim){
   // Une correction du solde d'un compte (pointage, « Corriger le solde ») ne touche pas les poches : souvent ce n'est
   // qu'une erreur de saisie du compte. Si comptes et poches ne disent plus pareil, la carte d'écart le signale.
   // Retraits d'objectif faits avec l'ancien bouton (mouvement « retrait_obj ») après le départ
-  mouvs.forEach(m=>{if(m.type==='retrait_obj'&&(m.date||'')>=env.depart&&(!lim||(m.date||'')<lim)){const o=objectifs.find(x=>x.id===m.objectif);if(o){cote[o.poste||o.nom]=(cote[o.poste||o.nom]||0)-(m.amt||0);ar+=m.amt||0;}}});
+  mouvs.forEach(m=>{if(m.type==='retrait_obj'&&(m.date||'')>=env.depart&&!aVenir(m.date)&&(!lim||(m.date||'')<lim)){const o=objectifs.find(x=>x.id===m.objectif);if(o){cote[o.poste||o.nom]=(cote[o.poste||o.nom]||0)-(m.amt||0);ar+=m.amt||0;}}});
   const tot=ar+Object.values(sol).reduce((s,v)=>s+v,0);
   return{sol,ar,tot,depense,verse,cote,P};
 }
@@ -1878,7 +1888,7 @@ function envSolde(p){return envCalc().sol[p]||0;}
 function envCote(p){return envCalc().cote[p]||0;}
 // Compte après le démarrage : daté d'après, ou du jour même mais créé après l'activation (env.t0).
 // Sans heure de démarrage connue, ce qui est daté du jour du démarrage fait partie du point de départ.
-function envApres(date,ts,lim){if(!date||(lim&&date>=lim))return false;if(date>env.depart)return true;const t0=envT0();return date===env.depart&&!!t0&&ts>t0;}
+function envApres(date,ts,lim){if(!date||aVenir(date)||(lim&&date>=lim))return false;if(date>env.depart)return true;const t0=envT0();return date===env.depart&&!!t0&&ts>t0;}
 // Heure d'activation ; pour les comptes activés avant qu'on la note, celle de la première répartition
 function envT0(){if(env.t0)return env.t0;const L=(env.mv||[]).filter(m=>m.d===env.depart).map(m=>parseInt(String(m.id).slice(0,-4),36)).filter(t=>t>1e12);return L.length?Math.min(...L):0;}
 function envTsDette(d){const t=/^d[0-9a-z]+$/.test(d.id||'')?parseInt(d.id.slice(1),36):0;return t>1e12?t:0;}
@@ -4217,7 +4227,7 @@ function todayStr(){const d=new Date();return d.getFullYear()+'-'+String(d.getMo
 function signeTx(t){return t.cat==='Revenu'?1:-1;}
 // Le solde de départ (solde0) est le vrai solde au jour de la création du compte (date0) : ce qui est daté
 // d'avant y est déjà compris. Une dépense oubliée notée après coup avec une date antérieure ne le change donc pas.
-function cptCompte(c,date){return !c.date0||!date||date>=c.date0;}
+function cptCompte(c,date){return !aVenir(date)&&(!c.date0||!date||date>=c.date0);}
 function soldeCompte(c,exclTx){
   let s=c.solde0||0;
   const add=(o,amt,sg)=>{if(cptCompte(c,o.date))partsOf(o,amt).forEach(x=>{if(x.compte===c.id)s+=sg*(x.amt||0);});};
@@ -4380,7 +4390,8 @@ function openCompteDetail(id){
     if(m.type==='retrait_obj'&&m.compte===id)lignes.push({date:m.date,lib:'Retrait objectif '+nomObj(m.objectif),sub:'',v:m.amt||0});
   });
   dettes.forEach(d=>{const a=part(d,d.montant||0);if(a!==null)lignes.push({date:d.date,lib:(d.sens==='pret'?'Prêt à ':'Emprunt auprès de ')+d.personne,sub:'',v:d.sens==='pret'?-a:a});});
-  lignes.forEach(l=>{if(!cptCompte(c,l.date)){l.sub=[l.sub,'avant le solde de départ, déjà compris'].filter(Boolean).join(' · ');l.avant=true;}});
+  lignes.forEach(l=>{if(aVenir(l.date)){l.sub=[l.sub,'à venir : comptée à sa date'].filter(Boolean).join(' · ');l.avant=true;}
+    else if(!cptCompte(c,l.date)){l.sub=[l.sub,'avant le solde de départ, déjà compris'].filter(Boolean).join(' · ');l.avant=true;}});
   lignes.sort((a,b)=>b.date.localeCompare(a.date));
   const dFr=d=>d?new Date(d+'T12:00').toLocaleDateString('fr-FR',{day:'numeric',month:'short'}):'';
   const liste=lignes.slice(0,40).map(l=>`<div style="display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:0.5px solid var(--border)">
@@ -5893,7 +5904,7 @@ async function saveTx(){
       await assurePocheFrais();
       await addDoc(collection(db,dataPath()+'/transactions'),{amt:frais,date,cat:'Dépenses variables',poste:'Frais',cmt:'Frais '+cFrais.nom+' · '+(cmt||poste),compte:cFrais.id,frais:'pay',fraisDe:refId(ref),fraisPoste:poste,ts:data.ts,createdBy:userName,createdById:uid});
     }
-    await recurDepuisForm(data);
+    await recurDepuisForm(data,frais);
   }catch(e){
     // Refus immédiat (accès, données invalides) : on ne prétend pas avoir enregistré
     btn.disabled=false;
@@ -5908,8 +5919,8 @@ async function saveTx(){
   document.getElementById('f-date').value=todayStr();
   btn.disabled=false;
   if(inner)inner.innerHTML='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12l5 5L20 7"/></svg> Enregistrer';
-  toast(navigator.onLine
-    ?'Transaction enregistrée ✓'
+  toast(aVenir(date)?'Enregistrée · comptée à partir du '+jFr(date)
+    :navigator.onLine?'Transaction enregistrée ✓'
     :'Enregistré hors ligne · sync au retour du réseau');
   setFormDirty(false);
   goP('tx',document.querySelectorAll('.ni')[1]);
@@ -6164,7 +6175,7 @@ function renderTX(){
       const cl=CCLS[x.cat]||'v';
       const isR=x.cat==='Revenu',isE=x.cat==='Epargne';
       const ac=isR?'g':isE?'p':'r';
-      const meta=[x.cmt?hi(x.cmt,q):'',CAT_COURT[x.cat]||esc(x.cat||''),(modules.comptes&&(x.compte||x.parts))?esc(partsLabel(x,x.amt)):''].filter(Boolean).join(' · ');
+      const meta=[aVenir(x.date)?'<span style="color:var(--amber);font-weight:600">à venir</span>':'',x.cmt?hi(x.cmt,q):'',CAT_COURT[x.cat]||esc(x.cat||''),(modules.comptes&&(x.compte||x.parts))?esc(partsLabel(x,x.amt)):''].filter(Boolean).join(' · ');
       const badge=espace?badgeAuteur(x):'';
       return `<div class="txi" onclick="openEditTx('${x.id}')">
         <div class="txic ${cl}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICO[x.cat]||'<circle cx="12" cy="12" r="4"/>'}</svg></div>
