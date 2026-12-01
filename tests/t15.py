@@ -1,5 +1,9 @@
 import os
 import sys,subprocess,time;sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
+# Données de novembre 2026 : l'horloge est fixée au 29 nov. pour que le test ne dépende pas du jour où il tourne
+import datetime as _dt,stub as _s
+if not getattr(_s,'_epingle',False):
+  _p=_s.page;_s.page=lambda b,*a,**k:_p(b,*a,**{**k,'now':k.get('now') or _dt.datetime(2026,11,29,12)});_s._epingle=True
 from stub import page
 from playwright.sync_api import sync_playwright
 srv=subprocess.Popen(['python3','-m','http.server','8771'],cwd=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..'),stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL);time.sleep(1)

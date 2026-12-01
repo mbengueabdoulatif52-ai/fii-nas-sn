@@ -456,7 +456,7 @@ select option{background:#1F2840;color:#F1F4FA}
       <div class="frow">
         <div class="fgrp" id="f-poste-grp">
           <div class="flbl">Poste</div>
-          <select class="fsel" id="f-poste" onchange="updReste();objNote()"></select>
+          <select class="fsel" id="f-poste" onchange="updReste();objNote();fraisForm()"></select>
         </div>
         <div class="fgrp">
           <div class="flbl">Date</div>
@@ -466,6 +466,7 @@ select option{background:#1F2840;color:#F1F4FA}
       <div class="fgrp" id="f-poste-list-wrap" style="display:none"><div class="flbl">Poste</div><div id="f-poste-list" style="background:var(--surf2);border-radius:var(--rs);padding:4px"></div><div id="f-obj-note" style="font-size:11.5px;color:var(--text3);margin-top:6px"></div></div>
       <div id="f-reste"></div>
       <div class="fgrp" id="f-cpt-wrap" style="display:none"></div>
+      <div class="fgrp" id="f-frais-wrap" style="display:none"></div>
       <div class="fgrp" id="f-obj-wrap" style="display:none">
         <div class="flbl">Pour l'objectif</div>
         <div id="f-obj" style="display:flex;flex-wrap:wrap;gap:6px"></div>
@@ -1741,7 +1742,7 @@ async function effacerBudgets(){
 // ═══════════════ MISES À JOUR ═══════════════
 // APP_VERSION est comparée à /version.json. Une version plus récente en ligne → bandeau « Mettre à jour ».
 // APP_NOTES : nouveautés de cette version, montrées une fois après la mise à jour (vide = correction discrète).
-const APP_VERSION='87';
+const APP_VERSION='88';
 const APP_NOTES=[]; // version 39 : correction foyers // version 36 : corrections de l'audit // version 31 : correction discrète // version 29 : petite amélioration, pas de fenêtre « Quoi de neuf »
 let majDispo=null,majPlusTard=false;
 async function verifMaj(){
@@ -1829,7 +1830,15 @@ function envOn(){return !!(env&&env.actif&&!espace);}
 const ENV_DEP=['Dépenses fixes','Dépenses variables'];
 // Une transaction compte si elle est datée après le départ, ou du jour du départ mais notée après
 function txEnv(){if(!env)return[];const d0=env.depart,ids=new Set(env.ids0||[]);return txs.filter(t=>t.date&&(t.date>d0||(t.date===d0&&!ids.has(t.id))));}
-function envPostes(){return{fix:getAllPostes('Dépenses fixes'),vari:getAllPostes('Dépenses variables'),epa:getAllPostes('Epargne')};}
+function envPostes(){const fc=fraisCompteur(),sans=L=>fc?L.filter(p=>p!=='Frais'):L;return{fix:sans(getAllPostes('Dépenses fixes')),vari:sans(getAllPostes('Dépenses variables')),epa:getAllPostes('Epargne')};}
+// ── Frais (Wave, OM, virements) : « Frais » est un compteur, pas une poche à remplir. Chaque frais sort de la poche
+// de l'opération (t.fraisPoste : l'achat, ou celle choisie au virement) ; sans poche notée, d'« À répartir ».
+// Si de l'argent a été rangé dans « Frais » avant ce fonctionnement, elle reste une poche jusqu'à ce qu'il en soit sorti.
+function fraisCompteur(){let n=0;((env&&env.mv)||[]).forEach(m=>{if(m.vers==='Frais')n+=m.amt||0;if(m.de==='Frais')n-=m.amt||0;});return n===0;}
+function estFrais(t){return t.poste==='Frais'&&ENV_DEP.includes(t.cat);}
+// Poche qui supporte une dépense dans le calcul des poches
+function posteEnv(t){if(!estFrais(t)||!fraisCompteur())return t.poste;const p=t.fraisPoste;
+  return p&&p!==ENV_AR&&p!=='Frais'&&Object.values(CATS).some(L=>(L||[]).includes(p))?p:ENV_AR;}
 // lim (facultatif) : la situation au début de ce jour (transactions et mouvements strictement avant)
 function envCalc(lim){
   // La poche Épargne est une poche comme les autres : on y range ce qu'on prévoit d'épargner.
@@ -1841,7 +1850,8 @@ function envCalc(lim){
   let ar=env.ar0||0;
   T.forEach(t=>{const a=t.amt||0;
     if(t.cat==='Revenu')ar+=a;
-    else if(ENV_DEP.includes(t.cat)){sol[t.poste]=(sol[t.poste]||0)-a;depense[t.poste]=(depense[t.poste]||0)+a;
+    else if(ENV_DEP.includes(t.cat)){const pe=posteEnv(t);
+      if(pe===ENV_AR)ar-=a;else{sol[pe]=(sol[pe]||0)-a;depense[pe]=(depense[pe]||0)+a;}
       // Prêt qu'on ne récupérera pas : la dépense sort de sa poche, mais aucun argent ne bouge (il était parti au prêt)
       if(t.dette){const d=dettes.find(x=>x.id===t.dette);if(d&&d.sens==='pret')ar+=a;}}
     else if(t.cat==='Epargne'){sol[t.poste]=(sol[t.poste]||0)-a;verse[t.poste]=(verse[t.poste]||0)+a;cote[t.poste]=(cote[t.poste]||0)+a;}});
@@ -1893,7 +1903,7 @@ function envStatsPeriode(){
   const d0=envDebutPeriode(),C0=envCalc(d0),C=envCalc(),P=C.P,R={};
   [...P.fix,...P.vari,...P.epa].forEach(p=>R[p]={recu:C0.sol[p]||0,dep:0,der:null,sol:C.sol[p]||0});
   (env.mv||[]).filter(m=>m.d>=d0).forEach(m=>{if(R[m.vers])R[m.vers].recu+=m.amt;if(R[m.de])R[m.de].recu-=m.amt;});
-  txEnv().filter(t=>t.date>=d0&&R[t.poste]).forEach(t=>{if(ENV_DEP.includes(t.cat)||t.cat==='Epargne')R[t.poste].dep+=t.amt||0;});
+  txEnv().filter(t=>t.date>=d0&&R[posteEnv(t)]).forEach(t=>{if(ENV_DEP.includes(t.cat)||t.cat==='Epargne')R[posteEnv(t)].dep+=t.amt||0;});
   txs.filter(t=>(ENV_DEP.includes(t.cat)||t.cat==='Epargne')&&R[t.poste]&&t.date<=todayStr()).forEach(t=>{if(!R[t.poste].der||t.date>R[t.poste].der)R[t.poste].der=t.date;});
   return{d0,R,C,P};
 }
@@ -2126,6 +2136,7 @@ function envListePoches(L){
     const V=[...rouges,...reste.slice(0,ENV_NB_ACCUEIL)];
     return `<div class="ed-tt" style="margin:2px 0 2px"><span>Mes poches</span></div>
       ${V.length?V.map(envLigne).join(''):'<div style="font-size:12.5px;color:var(--text3);padding:8px 0">Tes poches sont vides. Répartis ton argent pour commencer.</div>'}
+      ${fraisLigne()}
       ${tot>V.length?`<div style="text-align:center;padding:9px 0 7px"><button class="ed-lk" onclick="envToutBasculer()">Toutes les poches (${tot}) ›</button></div>`:''}`;
   }
   const groupe=(k,titre,ps)=>{
@@ -2139,7 +2150,32 @@ function envListePoches(L){
       ${pli(k+'p',`<span style="color:var(--green)">✓ ${pay.length} payée${pay.length>1?'s':''} ›</span>`,pay)}`;
   };
   return `<div class="ed-tt" style="margin:2px 0 0"><span>Mes poches</span><button class="ed-lk" onclick="envToutBasculer()">Réduire ‹</button></div>
-    ${groupe('c','Dépenses courantes',P.vari)}${groupe('f','Dépenses fixes',P.fix)}${groupe('e','Épargne',P.epa)}<div style="height:6px"></div>`;
+    ${groupe('c','Dépenses courantes',P.vari)}${groupe('f','Dépenses fixes',P.fix)}${groupe('e','Épargne',P.epa)}${fraisLigne(true)}<div style="height:6px"></div>`;
+}
+function fraisPeriode(){const d0=envDebutPeriode();return txEnv().filter(t=>estFrais(t)&&t.date>=d0&&t.date<=todayStr());}
+function fraisLigne(bord){
+  if(!fraisCompteur())return'';const L=fraisPeriode();if(!L.length)return'';
+  return `<div class="ed-ln" onclick="openFrais()" style="gap:11px;padding:6px 0;${bord?'border-top:1px solid var(--border);margin-top:4px;padding-top:9px':''}">
+    <span style="color:var(--text3);display:flex">${envIco(envIcone('Frais'),17)}</span>
+    <div style="flex:1;min-width:0"><div style="font-size:13px">Frais</div><div style="font-size:10.5px;color:var(--text3)">compteur · rien à remplir</div></div>
+    <div style="text-align:right;white-space:nowrap"><b style="font-size:13.5px">${fmt(L.reduce((x,t)=>x+(t.amt||0),0))} F</b><div style="font-size:10.5px;color:var(--text3);line-height:1.2">depuis le ${jFr(envDebutPeriode())}</div></div></div>`;
+}
+function fraisEstVir(t){return t.frais==='vir'||(!t.frais&&/^Frais de virement/.test(t.cmt||''));}
+function openFrais(){
+  const L=fraisPeriode().sort((a,b)=>b.date.localeCompare(a.date)||(b.ts||'').localeCompare(a.ts||'')),d0=envDebutPeriode();
+  const tot=L.reduce((x,t)=>x+(t.amt||0),0),parC={};let pay=0,nPay=0,vir=0,nVir=0;
+  L.forEach(t=>{const a=t.amt||0,k=t.compte?nomCpt(t.compte):'Sans compte';parC[k]=(parC[k]||0)+a;if(fraisEstVir(t)){vir+=a;nVir++;}else{pay+=a;nPay++;}});
+  const box=(l,v,n)=>`<div style="flex:1;background:var(--surf2);border-radius:var(--rs);padding:8px 10px"><div style="font-size:11px;color:var(--text3)">${l}</div><div style="font-size:13.5px;font-weight:600">${fmt(v)} F <span style="font-size:11px;font-weight:400;color:var(--text3)">· ${n} fois</span></div></div>`;
+  const titre=t=>`<div style="font-size:11px;color:var(--text3);text-transform:uppercase;letter-spacing:.4px;margin:14px 0 2px">${t}</div>`;
+  const src=t=>{const p=posteEnv(t);return p===ENV_AR?'À répartir':p;};
+  openSheet(sheetHead(`<span style="display:inline-flex;align-items:center;gap:10px">${envIco(envIcone('Frais'),22)}Frais</span>`)+`
+    <div style="font-size:26px;font-weight:700">${fmt(tot)} F <span style="font-size:12px;font-weight:400;color:var(--text3)">depuis le ${jFr(d0)}</span></div>
+    <div style="font-size:12px;color:var(--text2);margin:4px 0 12px;line-height:1.5">Un compteur : chaque frais sort de la poche de l'achat (ou de celle choisie pour un virement). Rien à remplir.</div>
+    ${L.length?`${titre('Par compte')}${Object.entries(parC).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<div style="display:flex;justify-content:space-between;font-size:12.5px;padding:6px 0;border-bottom:1px solid var(--border)"><span>${esc(k)}</span><b>${fmt(v)} F</b></div>`).join('')}
+    <div style="display:flex;gap:8px;margin-top:10px">${box('Paiements',pay,nPay)}${box('Virements',vir,nVir)}</div>
+    ${titre('Détail')}${L.map(t=>`<div style="display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid var(--border);font-size:12.5px"><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(t.cmt||'Frais')}<br><span style="color:var(--text3);font-size:11px">${jFr(t.date)} · pris dans ${esc(src(t))}</span></span><span style="white-space:nowrap">−${fmt(t.amt)}</span></div>`).join('')}`
+    :`<div style="font-size:12px;color:var(--text3);padding:8px 0">Aucun frais depuis le ${jFr(d0)}.</div>`}
+    <div onclick="closeSheet();txPosteFilter='Frais';goP('tx',document.querySelectorAll('.ni')[1])" style="font-size:12.5px;color:var(--blue);cursor:pointer;margin:12px 0 4px">Tout l'historique des frais ›</div>`);
 }
 
 // Mes comptes sur l'accueil des poches : le total, et l'accès à la page (ajouter Wave, Orange Money, espèces…)
@@ -2462,7 +2498,8 @@ function openEnv(p){
   const ST=envStatsPeriode(),C=ST.C,o=ST.R[p]||{recu:0,dep:0,sol:0},s=C.sol[p]||0,h=envHabit(p),epa=C.P.epa.includes(p),d0=ST.d0;
   const cpt=t=>t.parts&&t.parts.length?t.parts.map(x=>nomCpt(x.compte)).join(' + '):t.compte?nomCpt(t.compte):'';
   const jour=iso=>{const d=dJ(iso);return ['dim.','lun.','mar.','mer.','jeu.','ven.','sam.'][d.getDay()]+' '+jFr(iso);};
-  const deps=txEnv().filter(t=>t.poste===p&&t.date>=d0&&(ENV_DEP.includes(t.cat)||t.cat==='Epargne')).sort((a,b)=>b.date.localeCompare(a.date));
+  if(p==='Frais'&&fraisCompteur()){openFrais();return;}
+  const deps=txEnv().filter(t=>posteEnv(t)===p&&t.date>=d0&&(ENV_DEP.includes(t.cat)||t.cat==='Epargne')).sort((a,b)=>b.date.localeCompare(a.date));
   const mvs=(env.mv||[]).filter(m=>(m.de===p||m.vers===p)&&m.d>=d0&&m.t!=='puise').map(m=>{const entre=m.vers===p,autre=entre?m.de:m.vers;
     return{d:m.d,lib:m.t==='rep'?'Répartition':(entre?'Depuis ':'Vers ')+(autre===ENV_AR?'À répartir':autre),v:entre?m.amt:-m.amt,puise:!entre&&epa&&m.t!=='rep'};}).sort((a,b)=>b.d.localeCompare(a.d));
   const reportDebut=envCalc(d0).sol[p]||0;
@@ -2648,7 +2685,7 @@ function updResteEnv(){
   if(!envOn())return false;
   const poste=document.getElementById('f-poste')?.value;
   if(!(EXPENSE_CATS.includes(selCatVal)||selCatVal==='Epargne')||!poste){el.innerHTML='';return true;}
-  const amt=parseAmt(document.getElementById('f-amt')?.value)||0,s=envSolde(poste),apres=s-amt;
+  const amt=(parseAmt(document.getElementById('f-amt')?.value)||0)+(fraisCompte()?fraisLire():0),s=envSolde(poste),apres=s-amt;
   const col=apres<0?'var(--red)':apres<Math.max(1,envHabit(poste))*0.2?'var(--amber)':'var(--green)';
   el.innerHTML=`<div style="background:var(--surf2);border-radius:10px;padding:10px 12px;margin:-2px 0 12px">
     <div style="display:flex;justify-content:space-between;font-size:12px"><span style="color:var(--text2)">Poche ${esc(poste)}</span><b style="color:${s<0?'var(--red)':'var(--text)'}">${fmtSigne(s)}</b></div>
@@ -3957,8 +3994,7 @@ function payRender(key){
     h+=`<div style="display:flex;flex-wrap:wrap;gap:6px">`+comptes.map(c=>chip(c.id===p.one,esc(c.nom),`payOne('${key}',${jsa(c.id)})`)).join('')
       +(p.allowNone?chip(p.one===null,'Aucun compte',`payOne('${key}',null)`):'')+`</div>`;
     const c=comptes.find(x=>x.id===p.one);
-    if(c){const s=payDispo(p,c),ap=s+(sortie?-T:T),neg=ap<0;
-      h+=`<div style="font-size:11px;color:${neg?'var(--amber)':'var(--text3)'};margin-top:4px">${esc(c.nom)} : ${fmtSigne(s)}${T>0?' → '+fmtSigne(ap):''}${neg&&c.type==='banque'?' (découvert)':''}</div>`;}
+    if(c)h+=`<div id="${p.el}-bal">${payBal(key)}</div>`;
     if(comptes.length>1)h+=lien(`+ ${sortie?'Payer':'Recevoir'} avec plusieurs comptes`,`payMulti('${key}')`);
   } else {
     h+=p.parts.map((x,i)=>{const c=comptes.find(y=>y.id===x.compte);
@@ -3977,6 +4013,13 @@ function payRender(key){
   if(p.mode==='multi')payStatus(key);
   if(p.warn)payWarn(key);
   if(key==='nd'&&document.getElementById('nd-note'))renderNdNote();
+  if(key==='add')fraisForm();
+}
+// Solde du compte choisi avant → après (frais du paiement mobile compris sur le formulaire d'ajout)
+function payBal(key){
+  const p=PAY[key],c=comptes.find(x=>x.id===p.one);if(!c)return'';
+  const sortie=paySortie(p),T=payTot(p)+(key==='add'&&sortie&&fraisCompte()?fraisLire():0),s=payDispo(p,c),ap=s+(sortie?-T:T),neg=ap<0;
+  return `<div style="font-size:11px;color:${neg?'var(--amber)':'var(--text3)'};margin-top:4px">${esc(c.nom)} : ${fmtSigne(s)}${T>0?' → '+fmtSigne(ap):''}${neg&&c.type==='banque'?' (découvert)':''}</div>`;
 }
 function payStatus(key){
   const p=PAY[key],st=document.getElementById(p.el+'-st');if(!st)return;
@@ -4372,6 +4415,7 @@ function openVirement(){
       <div class="fgrp"><div class="flbl">Frais</div><input class="finp" id="vi-frais" inputmode="numeric" placeholder="0" oninput="fmtAmtInput(this);virFraisTouche=this.value.trim()!=='';virPreview()"></div>
     </div>
     <div id="vi-note" style="font-size:11px;color:var(--text2);line-height:1.5;margin:-4px 0 10px"></div>
+    <div id="vi-fp-wrap" style="display:none;margin-bottom:10px"><div class="flbl">Frais pris dans</div><select class="fsel" id="vi-fp" onchange="virPreview()"></select><div id="vi-fp-note" style="font-size:11.5px;color:var(--amber);margin-top:4px"></div></div>
     <div id="vi-prev" style="background:var(--surf2);border-radius:var(--rs);padding:11px 13px;font-size:12.5px;line-height:1.7;color:var(--text);margin-bottom:8px"></div>
     <div id="vi-err" style="font-size:12px;color:var(--red);min-height:16px;margin-bottom:6px"></div>
     <button class="btn-p" id="vi-go" onclick="saveVirement()">Valider le virement</button>`);
@@ -4406,15 +4450,29 @@ function virPreview(){
     ?(virFraisTouche?'Frais saisis par toi. Efface le champ pour revenir à l\'estimation PI-SPI.'
       :`<b style="color:var(--blue);font-weight:600">Estimation PI-SPI</b> · déjà envoyé aujourd'hui depuis ${esc(cDe.nom)} : ${fmt(deja)} F. `+(amt>libre?`Gratuit jusqu'à ${fmt(libre)} F, puis 0,8 % sur ${fmt(amt-libre)} F. Hors taxes, modifiable.`:`Encore ${fmt(libre-amt)} F gratuits aujourd'hui. Modifiable.`))
     :(cVers.type==='especes'?'Retrait : hors PI-SPI. Saisis les frais réellement pris, s\'il y en a.':'Hors PI-SPI : saisis les frais réellement pris, s\'il y en a.');
-  const frais2=virLire().frais;
+  const frais2=virLire().frais;virFraisPoche(frais2);
   const sDe=soldeCompte(cDe),sVers=soldeCompte(cVers);
   el.innerHTML=`<div>${esc(cDe.nom)} : ${fmtSigne(sDe)} → <b>${fmtSigne(sDe-amt-frais2)}</b></div>
     <div>${esc(cVers.nom)} : ${fmtSigne(sVers)} → <b>${fmtSigne(sVers+amt)}</b></div>
-    <div style="font-size:11px;color:var(--text2);margin-top:4px;line-height:1.5">${frais2>0?`Les ${fmt(frais2)} F de frais sont comptés en dépense « Frais ». `:''}Le virement, lui, n'est ni un revenu ni une dépense.</div>`;
+    <div style="font-size:11px;color:var(--text2);margin-top:4px;line-height:1.5">${frais2>0?`Les ${fmt(frais2)} F de frais sont comptés dans Frais. `:''}Le virement, lui, n'est ni un revenu ni une dépense.</div>`;
+}
+// Poche qui paie les frais d'un virement : À répartir par défaut s'il suffit, sinon on demande
+function virFraisPoche(frais){
+  const w=document.getElementById('vi-fp-wrap'),sel=document.getElementById('vi-fp');if(!w||!sel)return;
+  if(!(envOn()&&frais>0)){w.style.display='none';return;}
+  const C=envCalc(),P=C.P,avant=sel.value,deja=sel.dataset.ok==='1';
+  const opt=(v,l)=>`<option value="${esc(v)}">${esc(l)}</option>`;
+  const ps=[...P.vari,...P.fix].filter(p=>p!=='Frais');
+  sel.innerHTML=`<option value="">Choisis la poche qui paie les frais</option>`+opt(ENV_AR,'À répartir · '+fmtSigne(C.ar))+ps.map(p=>opt(p,p+' · '+fmtSigne(C.sol[p]||0))).join('');
+  sel.value=deja?avant:(C.ar>=frais?ENV_AR:'');sel.dataset.ok='1';
+  w.style.display='block';
+  document.getElementById('vi-fp-note').textContent=!sel.value?'« À répartir » n\'a pas assez : choisis la poche qui paie les frais.':'';
 }
 async function saveVirement(){
   const err=document.getElementById('vi-err');
   const{de,vers,amt,frais}=virLire();
+  const fp=envOn()&&frais>0?(document.getElementById('vi-fp')?.value||''):ENV_AR;
+  if(envOn()&&frais>0&&!fp){err.textContent='Choisis la poche qui paie les frais.';return;}
   if(de===vers){err.textContent='Choisis deux comptes différents.';return;}
   if(!(amt>0)){err.textContent='Saisis le montant du virement.';return;}
   if(frais<0){err.textContent='Frais invalides.';return;}
@@ -4426,7 +4484,7 @@ async function saveVirement(){
     await addDoc(collection(db,dataPath()+'/mouvements'),{type:'virement',de,vers,amt,date,ts,pispi});
     if(frais>0){
       if(!getAllPostes('Dépenses variables').includes('Frais')){(CATS['Dépenses variables']=CATS['Dépenses variables']||[]).push('Frais');await saveSettings();}
-      await addDoc(collection(db,dataPath()+'/transactions'),{amt:frais,date,cat:'Dépenses variables',poste:'Frais',cmt:'Frais de virement '+nomCpt(de)+' → '+nomCpt(vers),compte:de,ts,createdBy:userName,createdById:uid});
+      await addDoc(collection(db,dataPath()+'/transactions'),{amt:frais,date,cat:'Dépenses variables',poste:'Frais',cmt:'Frais de virement '+nomCpt(de)+' → '+nomCpt(vers),compte:de,frais:'vir',...(fp&&fp!==ENV_AR?{fraisPoste:fp}:{}),ts,createdBy:userName,createdById:uid});
     }
   }catch(e){document.getElementById('vi-go').disabled=false;err.textContent='Non enregistré : '+e.message;return;}
   closeSheet();renderCurrent();toast('Virement enregistré');
@@ -4447,6 +4505,50 @@ function renderFormComptes(){
   payRender('add');
 }
 function cptNote(){payRefresh('add');}
+
+// ── Frais d'un paiement par mobile money (Wave, Orange Money, Free Money, Wizall) : champ facultatif.
+// Les frais sont une dépense à part, dans la poche « Frais » (comme les frais de virement), liée à l'achat.
+const CPT_MOBILE=['wave','om','free','wizall'];
+let _fraisVal='';
+function fraisCompte(){
+  const p=PAY.add;if(!p||p.mode!=='one'||!p.one||!(modules.comptes&&comptes.length))return null;
+  if(selCatVal==='Revenu'||document.getElementById('f-poste')?.value==='Frais')return null;
+  const c=comptes.find(x=>x.id===p.one);return c&&CPT_MOBILE.includes(c.type)?c:null;
+}
+function fraisDernier(cid){
+  const L=txs.filter(t=>t.frais==='pay'&&t.compte===cid&&t.amt>0).sort((a,b)=>(b.date+(b.ts||'')).localeCompare(a.date+(a.ts||'')));
+  return L.length?L[0].amt:0;
+}
+function fraisForm(){
+  const w=document.getElementById('f-frais-wrap');if(!w)return;
+  const c=fraisCompte();
+  if(!c){w.style.display='none';w.innerHTML='';return;}
+  const der=fraisDernier(c.id);
+  w.style.display='block';
+  w.innerHTML=`<div style="border:1px dashed var(--border2);border-radius:var(--rs);padding:10px 12px">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px">
+      <div class="flbl" style="margin:0">Frais ${esc(c.nom)} <span style="font-weight:400;color:var(--text3)">(facultatif)</span></div>
+      <input class="finp" id="f-frais" inputmode="numeric" placeholder="0" value="${esc(_fraisVal)}" oninput="fmtAmtInput(this);_fraisVal=this.value;fraisTotal()" style="width:110px;text-align:right;padding:8px 10px">
+    </div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
+      <button type="button" class="cpt-ch" onclick="fraisMettre('')">Aucun</button>
+      ${der?`<button type="button" class="cpt-ch" onclick="fraisMettre(${der})">Comme la dernière fois · ${fmt(der)} F</button>`:''}
+    </div>
+    <div id="f-frais-tot" style="font-size:11.5px;color:var(--text2);margin-top:8px;line-height:1.5"></div>
+  </div>`;
+  fraisTotal();
+}
+function fraisMettre(v){_fraisVal=v?fmtSansMasque(v):'';const i=document.getElementById('f-frais');if(i)i.value=_fraisVal;fraisTotal();}
+function fraisLire(){const v=parseAmt(_fraisVal);return isNaN(v)||v<0?0:Math.round(v);}
+function fraisTotal(){
+  const el=document.getElementById('f-frais-tot'),c=fraisCompte();if(!el||!c)return;
+  const b=document.getElementById('f-cpt-wrap-bal');if(b)b.innerHTML=payBal('add');updResteEnv();
+  const f=fraisLire(),a=parseAmt(document.getElementById('f-amt')?.value)||0;
+  const po=document.getElementById('f-poste')?.value||'';
+  el.innerHTML=f>0?`Sorti de ${esc(c.nom)} : <b style="color:var(--text)">${fmt(a+f)} F</b>${envOn()&&po?` · pris dans ${esc(po)}, comptés dans Frais`:''}`:'Si l\'opérateur prend des frais, note-les ici : ils seront comptés dans Frais.';
+}
+function refId(r){return r?(r.id||String(r).split('/').pop()):null;}
+async function assurePocheFrais(){if(!getAllPostes('Dépenses variables').includes('Frais')){(CATS['Dépenses variables']=CATS['Dépenses variables']||[]).push('Frais');await saveSettings();}}
 
 // ═══════════════ MODULE « OBJECTIFS D'ÉPARGNE » ═══════════════
 // Objectifs dans les réglages : {id, nom, cible, echeance 'AAAA-MM' ou '', depart, date0}.
@@ -5751,8 +5853,13 @@ async function saveTx(){
   if(PAY.add&&modules.comptes&&comptes.length){const pr=payResult('add');
     if(pr.parts)data.parts=pr.parts;else if(pr.compte){data.compte=pr.compte;try{localStorage.setItem('fiinas-dernier-cpt',pr.compte);}catch(e){}}}
   const alertInfo=budgetStatus(selCatVal,poste,date.slice(0,7),amt);
+  const cFrais=fraisCompte(),frais=cFrais?fraisLire():0;
   try{
-    await addDoc(collection(db,dataPath()+'/transactions'),data);
+    const ref=await addDoc(collection(db,dataPath()+'/transactions'),data);
+    if(frais>0){
+      await assurePocheFrais();
+      await addDoc(collection(db,dataPath()+'/transactions'),{amt:frais,date,cat:'Dépenses variables',poste:'Frais',cmt:'Frais '+cFrais.nom+' · '+(cmt||poste),compte:cFrais.id,frais:'pay',fraisDe:refId(ref),fraisPoste:poste,ts:data.ts,createdBy:userName,createdById:uid});
+    }
     await recurDepuisForm(data);
   }catch(e){
     // Refus immédiat (accès, données invalides) : on ne prétend pas avoir enregistré
@@ -5763,7 +5870,7 @@ async function saveTx(){
     return;
   }
   document.getElementById('f-amt').value='';
-  document.getElementById('f-cmt').value='';
+  document.getElementById('f-cmt').value='';_fraisVal='';
   if(PAY.add){PAY.add.mode='one';PAY.add.parts=[];PAY.add.force=false;PAY.add.warn=false;}
   document.getElementById('f-date').value=todayStr();
   btn.disabled=false;
@@ -5854,13 +5961,14 @@ async function delTx(id){
   const tx=txs.find(t=>t.id===id);
   if(!tx)return;
   if(!peutModifierTx(tx)){toast('Seul un responsable peut supprimer la transaction d\'un autre membre');return;}
+  const fraisLie=txs.find(t=>t.frais==='pay'&&t.fraisDe===id)||null;
   // Modale de confirmation
   const confirmed=await new Promise(resolve=>{
     const ov=document.createElement('div');
     ov.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:1000;display:flex;align-items:center;justify-content:center;padding:20px;font-family:var(--font)';
     ov.innerHTML=`<div style="background:var(--surf);border-radius:var(--r);padding:22px;max-width:320px;width:100%;border:0.5px solid var(--border2)">
       <div style="font-size:15px;font-weight:600;color:var(--text);margin-bottom:6px">Supprimer la transaction ?</div>
-      <div style="font-size:13px;color:var(--text3);margin-bottom:20px">${esc(tx.poste||'')} · ${tx.amt?parseInt(tx.amt).toLocaleString('fr-FR'):''} F · ${tx.date||''}</div>
+      <div style="font-size:13px;color:var(--text3);margin-bottom:20px">${esc(tx.poste||'')} · ${tx.amt?parseInt(tx.amt).toLocaleString('fr-FR'):''} F · ${tx.date||''}${fraisLie?`<br>Ses frais (${fmt(fraisLie.amt)} F) seront aussi supprimés.`:''}</div>
       <div style="display:flex;gap:10px">
         <button id="dc-no" style="flex:1;padding:11px;border-radius:10px;border:0.5px solid var(--border);background:var(--surf2);color:var(--text);font-family:var(--font);font-size:13px;cursor:pointer">Annuler</button>
         <button id="dc-yes" style="flex:1;padding:11px;border-radius:10px;border:none;background:var(--red);color:#fff;font-family:var(--font);font-size:13px;font-weight:600;cursor:pointer">Supprimer</button>
@@ -5872,13 +5980,14 @@ async function delTx(id){
     ov.onclick=e=>{if(e.target===ov){ov.remove();resolve(false);}};
   });
   if(!confirmed)return;
-  trashBin.unshift({...tx,deletedAt:new Date().toISOString()});
+  trashBin.unshift({...tx,deletedAt:new Date().toISOString(),...(fraisLie?{_frais:{...fraisLie}}:{})});
   if(trashBin.length>10)trashBin.pop();
   saveTrash(trashBin);
   const{db,doc,deleteDoc}=window._fb;
   try{
     await deleteDoc(doc(db,dataPath()+'/transactions/'+id));
-    showUndoToast(tx);
+    if(fraisLie)await deleteDoc(doc(db,dataPath()+'/transactions/'+fraisLie.id));
+    showUndoToast(fraisLie?{...tx,_frais:{...fraisLie}}:tx);
   }catch(e){toast('Erreur suppr: '+e.message.slice(0,50));}
 }
 
@@ -5907,8 +6016,12 @@ async function undoDelete(id){
   const{db,collection,addDoc}=window._fb;
   const data={amt:tx.amt,date:tx.date,cat:tx.cat,poste:tx.poste,cmt:tx.cmt||'',ts:tx.ts||new Date().toISOString()};
   // Liens des modules conservés (compte, répartition, objectif, dette)
-  ['compte','parts','objectif','dette','createdBy','createdById'].forEach(k=>{if(tx[k]!=null)data[k]=tx[k];});
-  addDoc(collection(db,dataPath()+'/transactions'),data);
+  ['compte','parts','objectif','dette','createdBy','createdById','frais','fraisDe','fraisPoste'].forEach(k=>{if(tx[k]!=null)data[k]=tx[k];});
+  const ref=await addDoc(collection(db,dataPath()+'/transactions'),data);
+  // Frais supprimés avec leur achat : on les remet, liés au nouvel achat
+  if(tx._frais){const f=tx._frais,fd={amt:f.amt,date:f.date,cat:f.cat,poste:f.poste,cmt:f.cmt||'',ts:f.ts||data.ts,frais:'pay',fraisDe:refId(ref)};if(f.fraisPoste)fd.fraisPoste=f.fraisPoste;
+    ['compte','createdBy','createdById'].forEach(k=>{if(f[k]!=null)fd[k]=f[k];});
+    await addDoc(collection(db,dataPath()+'/transactions'),fd);}
   const idx=trashBin.findIndex(t=>t.id===id);
   if(idx>-1)trashBin.splice(idx,1);
   saveTrash(trashBin);
@@ -7319,7 +7432,7 @@ async function exportPDFPoches(){
     doc.setFont('helvetica','bold');doc.setFontSize(8);doc.setTextColor(...cTEXT);doc.text(txt(nom).slice(0,44),M+2,y+3.5);
     doc.setFont('helvetica','normal');doc.text(a,W-M-46,y+3.5,{align:'right'});doc.text(b,W-M-24,y+3.5,{align:'right'});
     doc.setFont('helvetica','bold');doc.setTextColor(...(cc||cTEXT));doc.text(c,W-M-2,y+3.5,{align:'right'});y+=6.5;};
-  const details=p=>txEnv().filter(t=>t.poste===p&&t.date>=d0&&(ENV_DEP.includes(t.cat)||t.cat==='Epargne')).sort((a,b)=>a.date.localeCompare(b.date)).forEach(t=>{
+  const details=p=>txEnv().filter(t=>posteEnv(t)===p&&t.date>=d0&&(ENV_DEP.includes(t.cat)||t.cat==='Epargne')).sort((a,b)=>a.date.localeCompare(b.date)).forEach(t=>{
     saut(5);doc.setFillColor(250,252,254);doc.rect(M,y-0.5,W-2*M,5,'F');doc.setDrawColor(...cBORDER);doc.setLineWidth(0.2);doc.line(M+4,y+2,M+6,y+2);
     doc.setFont('helvetica','normal');doc.setFontSize(7);doc.setTextColor(...cTEXT2);doc.text(dCourtPDF(t.date),M+8,y+3);
     if(t.cmt){doc.setTextColor(120,140,160);doc.text(txt(t.cmt).slice(0,48),M+22,y+3);}
