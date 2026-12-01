@@ -1744,7 +1744,7 @@ async function effacerBudgets(){
 // ═══════════════ MISES À JOUR ═══════════════
 // APP_VERSION est comparée à /version.json. Une version plus récente en ligne → bandeau « Mettre à jour ».
 // APP_NOTES : nouveautés de cette version, montrées une fois après la mise à jour (vide = correction discrète).
-const APP_VERSION='94';
+const APP_VERSION='95';
 const APP_NOTES=[]; // version 39 : correction foyers // version 36 : corrections de l'audit // version 31 : correction discrète // version 29 : petite amélioration, pas de fenêtre « Quoi de neuf »
 let majDispo=null,majPlusTard=false;
 async function verifMaj(){
@@ -5096,6 +5096,30 @@ const MS=['Jan','Fév','Mar','Avr','Mai','Jun','Jul','Aoû','Sep','Oct','Nov','D
 
 let pendingSaves=0,lastSettingsHash='';
 let modules={},comptes=[],objectifs=[],dettes=[],suggMasq={},mouvs=[],unsub3=null,recur=[],_txOk=false,_setOk=false;
+// ── Mouvements de poches (répartir, déplacer, puiser, aligner) : un document chacun dans users/{uid}/poches_mv.
+// Avant, ils étaient tous dans les réglages, enregistrés d'un bloc : deux appareils pouvaient s'écraser.
+// env.mv reste la liste en mémoire ; à chaque enregistrement on n'écrit que ce qui a changé.
+let unsub4=null,_mvServ=new Map(),_mvList=null;
+function mvPerso(){return !espace&&!!uid;}
+function mvTrie(L){return L.slice().sort((a,b)=>String(a.id).localeCompare(String(b.id)));}
+function envSansMv(e){if(!e)return e;const{mv,...r}=e;return r;}
+// Écrit les ajouts / modifications / suppressions de env.mv par rapport à ce que le serveur a
+function envMvFlush(){
+  if(!mvPerso()||!env||!Array.isArray(env.mv))return;
+  const{db,doc,setDoc,deleteDoc}=window._fb,base=dataPath()+'/poches_mv/',vus=new Set();
+  env.mv.forEach(m=>{if(!m.id)m.id=envNouvId();vus.add(m.id);const j=JSON.stringify(m);
+    if(_mvServ.get(m.id)!==j){_mvServ.set(m.id,j);const{id,...d}=m;setDoc(doc(db,base+id),d).catch(e=>console.error('mv',e));}});
+  [..._mvServ.keys()].forEach(id=>{if(!vus.has(id)){_mvServ.delete(id);deleteDoc(doc(db,base+id)).catch(e=>console.error('mv',e));}});
+}
+// Réglages chargés : les mouvements viennent de la collection ; ceux encore rangés dans les réglages
+// (ancienne version, ou autre appareil pas encore à jour) y sont recopiés puis retirés des réglages.
+function envMvApresReglages(){
+  if(!env||!mvPerso())return;
+  const anciens=Array.isArray(env.mv)?env.mv:[];
+  env.mv=_mvList?_mvList.slice():[];
+  if(anciens.length){const ids=new Set(env.mv.map(m=>m.id));anciens.forEach(m=>{if(!m.id||!ids.has(m.id))env.mv.push(m);});
+    env.mv=mvTrie(env.mv);envMvFlush();saveSettings().catch(()=>{});}
+}
 // (env : voir MODE ENVELOPPES)
 let uid=null,txs=[],budget={},custom={},unsub1=null,unsub2=null;
 let formDirty=false;
@@ -5161,7 +5185,7 @@ waitFB(()=>{
       document.getElementById('auth').style.display='flex';
       renderAuth('login');
       document.getElementById('app').style.display='none';
-      if(unsub1)unsub1();if(unsub2)unsub2();if(unsub3)unsub3();
+      if(unsub1)unsub1();if(unsub2)unsub2();if(unsub3)unsub3();if(unsub4){unsub4();unsub4=null;}_mvServ=new Map();_mvList=null;
     }
   });
 });
@@ -5207,6 +5231,12 @@ function subscribe(){
     mouvs=snap.docs.map(d=>({id:d.id,...d.data()}));
     if(modules.comptes||modules.objectifs||modules.dettes)renderCurrent();
   },err=>loadError('comptes',err));
+  if(unsub4){unsub4();unsub4=null;}_mvServ=new Map();_mvList=null;
+  if(mvPerso())unsub4=onSnapshot(collection(db,dataPath()+'/poches_mv'),snap=>{
+    _mvList=mvTrie(snap.docs.map(d=>({id:d.id,...d.data()})));
+    _mvServ=new Map(_mvList.map(m=>[m.id,JSON.stringify(m)]));
+    if(env){env.mv=_mvList.slice();_fcC=null;renderCurrent();}
+  },err=>loadError('poches',err));
   if(unsub2)unsub2();
   // includeMetadataChanges : sans lui, Firebase ne signale pas la confirmation du serveur
   // quand elle ne change rien (« toujours aucun réglage ») et l'accueil d'un nouveau compte ne s'ouvrait jamais
@@ -5217,13 +5247,15 @@ function subscribe(){
       const d=snap.data();
       // Empreinte de tous les réglages (budgets, détails, postes) : un changement fait sur
       // un autre appareil est toujours appliqué
-      const newHash=JSON.stringify([d.budget||{},d.budgetDetails||{},d.custom||{},d.cats||null,d.modules||{},d.comptes||[],d.suggMasq||{},d.objectifs||[],d.dettes||[],d.recur||[],d.env||null]);
-      if(newHash!==lastSettingsHash){
+      const newHash=JSON.stringify([d.budget||{},d.budgetDetails||{},d.custom||{},d.cats||null,d.modules||{},d.comptes||[],d.suggMasq||{},d.objectifs||[],d.dettes||[],d.recur||[],(mvPerso()?envSansMv(d.env):d.env)||null]);
+      const mvDansReglages=!!(d.env&&Array.isArray(d.env.mv)&&d.env.mv.length&&mvPerso());
+      if(newHash!==lastSettingsHash||mvDansReglages){
         lastSettingsHash=newHash;
         budget=d.budget||{};
         budgetDetails=d.budgetDetails||{};
         custom=d.custom||{};
-        modules=d.modules||{};comptes=d.comptes||[];suggMasq=d.suggMasq||{};objectifs=d.objectifs||[];dettes=d.dettes||[];recur=d.recur||[];env=d.env||null;
+        modules=d.modules||{};comptes=d.comptes||[];suggMasq=d.suggMasq||{};objectifs=d.objectifs||[];dettes=d.dettes||[];recur=d.recur||[];env=d.env?JSON.parse(JSON.stringify(d.env)):null;
+        envMvApresReglages();_fcC=null;
         loadCatsFromSettings(d);
       }
       _setOk=true;if(_txOk)recurAuto();
@@ -5246,10 +5278,12 @@ function loadError(what,err){
 
 async function saveSettings(){
   const{db,doc,setDoc}=window._fb;
-  lastSettingsHash=JSON.stringify([budget,budgetDetails,custom,CATS,modules,comptes,suggMasq,objectifs,dettes,recur,env]);
+  envMvFlush();
+  const envR=mvPerso()?envSansMv(env):env;
+  lastSettingsHash=JSON.stringify([budget,budgetDetails,custom,CATS,modules,comptes,suggMasq,objectifs,dettes,recur,envR||null]);
   // mergeFields : ces 4 champs sont remplacés en entier. Avec {merge:true}, Firestore fusionnait
   // les sous-niveaux et ne supprimait jamais un poste ramené à 0 : l'ancien montant revenait.
-  await setDoc(doc(db,dataPath()+'/data/settings'),{budget,budgetDetails,custom,cats:CATS,modules,comptes,suggMasq,objectifs,dettes,recur,env:env||null},{mergeFields:['budget','budgetDetails','custom','cats','modules','comptes','suggMasq','objectifs','dettes','recur','env']});
+  await setDoc(doc(db,dataPath()+'/data/settings'),{budget,budgetDetails,custom,cats:CATS,modules,comptes,suggMasq,objectifs,dettes,recur,env:envR||null},{mergeFields:['budget','budgetDetails','custom','cats','modules','comptes','suggMasq','objectifs','dettes','recur','env']});
   budDirty=false;
 }
 
@@ -7651,6 +7685,8 @@ async function downloadBackup(){
     const st=await getDoc(doc(db,base+'/data/settings'));
     const mv=(await getDocs(collection(db,base+'/mouvements'))).docs.map(d=>({id:d.id,...d.data()}));
     const out={app:'FII\'NAS',version:1,date:new Date().toISOString(),transactions:tx,mouvements:mv,settings:st.exists()?st.data():{}};
+    // Les mouvements de poches sont dans leur propre collection : on les remet dans la sauvegarde (même format qu'avant)
+    if(out.settings.env&&mvPerso()&&env&&Array.isArray(env.mv))out.settings.env={...out.settings.env,mv:env.mv};
     const blob=new Blob([JSON.stringify(out,null,1)],{type:'application/json'});
     const a=document.createElement('a');
     a.href=URL.createObjectURL(blob);
@@ -7691,7 +7727,8 @@ async function restoreBackup(input){
       // Mise à jour immédiate de l'écran (l'écho local de cet enregistrement est ignoré)
       budget=b.settings.budget||{};budgetDetails=b.settings.budgetDetails||{};custom=b.settings.custom||{};
       loadCatsFromSettings(b.settings);
-      lastSettingsHash=JSON.stringify([budget,budgetDetails,custom,b.settings.cats||null,modules,comptes,suggMasq,objectifs,dettes,recur,env]);
+      env=env?JSON.parse(JSON.stringify(env)):null;envMvApresReglages();
+      lastSettingsHash=JSON.stringify([budget,budgetDetails,custom,b.settings.cats||null,modules,comptes,suggMasq,objectifs,dettes,recur,(mvPerso()?envSansMv(env):env)||null]);
       renderCurrent();renderCPUI();
     }
     toast('Restauration terminée ✓ ('+n+' transactions)');
