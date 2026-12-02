@@ -1744,7 +1744,7 @@ async function effacerBudgets(){
 // ═══════════════ MISES À JOUR ═══════════════
 // APP_VERSION est comparée à /version.json. Une version plus récente en ligne → bandeau « Mettre à jour ».
 // APP_NOTES : nouveautés de cette version, montrées une fois après la mise à jour (vide = correction discrète).
-const APP_VERSION='95';
+const APP_VERSION='96';
 const APP_NOTES=[]; // version 39 : correction foyers // version 36 : corrections de l'audit // version 31 : correction discrète // version 29 : petite amélioration, pas de fenêtre « Quoi de neuf »
 let majDispo=null,majPlusTard=false;
 async function verifMaj(){
@@ -5118,7 +5118,29 @@ function envMvApresReglages(){
   const anciens=Array.isArray(env.mv)?env.mv:[];
   env.mv=_mvList?_mvList.slice():[];
   if(anciens.length){const ids=new Set(env.mv.map(m=>m.id));anciens.forEach(m=>{if(!m.id||!ids.has(m.id))env.mv.push(m);});
-    env.mv=mvTrie(env.mv);envMvFlush();saveSettings().catch(()=>{});}
+    env.mv=mvTrie(env.mv);envMvFlush();setTimeout(()=>saveSettings().catch(()=>{}),0);}
+}
+// ── Réparation (une seule fois) : la version 95 a réenregistré les postes par défaut à la place des tiens
+// lors du passage au nouveau format. On remet chaque poste encore utilisé (transactions, répétitions,
+// objectifs, poches) dans sa catégorie ; sans catégorie connue, dans les dépenses courantes.
+let repDejaFaite=false;
+async function postesReparer(){
+  if(repDejaFaite||espace||!uid)return;repDejaFaite=true;
+  // Signature du problème : tous les postes par défaut sont présents (ils ont été réécrits). Quelqu'un qui en
+  // avait supprimé un n'a pas été touché : on ne fait rien chez lui.
+  const touche=Object.entries(DEFAULT_CATS_REF).every(([c,L])=>L.every(p=>(CATS[c]||[]).includes(p)));
+  if(!touche){try{const{db,doc,setDoc}=window._fb;await setDoc(doc(db,dataPath()+'/data/settings'),{postesRep95:true},{merge:true});}catch(e){}return;}
+  const ajout=[],a=(cat,p)=>{if(!p||!cat||CATS[cat]===undefined)return;if(Object.values(CATS).some(L=>(L||[]).includes(p)))return;
+    CATS[cat].push(p);ajout.push(p);};
+  txs.slice().sort((x,y)=>(y.date||'').localeCompare(x.date||'')).forEach(t=>a(t.cat,t.poste));
+  (recur||[]).forEach(r=>a(r.cat,r.poste));
+  (objectifs||[]).forEach(o=>o.poste&&a('Epargne',o.poste));
+  if(env){const noms=new Set([...Object.keys(env.habit||{}),...Object.keys(env.initial||{})]);(env.mv||[]).forEach(m=>{[m.de,m.vers].forEach(x=>{if(x&&x!=='_'&&x!==ENV_AR)noms.add(x);});});
+    noms.forEach(p=>{if(p!=='Frais')a('Dépenses variables',p);});}
+  const{db,doc,setDoc}=window._fb;
+  if(ajout.length){await saveSettings();try{syncPostes();renderCPUI();}catch(e){}renderCurrent();
+    toast(ajout.length===1?'Poste rétabli : '+ajout[0]:ajout.length+' postes rétablis : '+ajout.slice(0,3).join(', ')+(ajout.length>3?'…':''));}
+  try{await setDoc(doc(db,dataPath()+'/data/settings'),{postesRep95:true},{merge:true});}catch(e){}
 }
 // (env : voir MODE ENVELOPPES)
 let uid=null,txs=[],budget={},custom={},unsub1=null,unsub2=null;
@@ -5224,7 +5246,7 @@ function subscribe(){
     const newHash=h(newTxs),oldHash=h(txs);
     txs=newTxs;
     if(firstLoad||newHash!==oldHash)renderCurrent();
-    _txOk=true;if(_setOk)recurAuto();
+    _txOk=true;if(_setOk){recurAuto();postesReparer();}
   },err=>loadError('transactions',err));
   if(unsub3)unsub3();
   unsub3=onSnapshot(collection(db,dataPath()+'/mouvements'),snap=>{
@@ -5255,10 +5277,11 @@ function subscribe(){
         budgetDetails=d.budgetDetails||{};
         custom=d.custom||{};
         modules=d.modules||{};comptes=d.comptes||[];suggMasq=d.suggMasq||{};objectifs=d.objectifs||[];dettes=d.dettes||[];recur=d.recur||[];env=d.env?JSON.parse(JSON.stringify(d.env)):null;
-        envMvApresReglages();_fcC=null;
         loadCatsFromSettings(d);
+        envMvApresReglages();_fcC=null;   // après les postes : sa sauvegarde éventuelle doit partir avec les vrais postes
+        repDejaFaite=!!d.postesRep95;
       }
-      _setOk=true;if(_txOk)recurAuto();
+      _setOk=true;if(_txOk){recurAuto();postesReparer();}
     } else {
       // Pas encore de réglages. Au premier chargement, la réponse peut venir du cache
       // local (vide) : on attend la réponse du serveur avant de conclure à un nouveau compte.
