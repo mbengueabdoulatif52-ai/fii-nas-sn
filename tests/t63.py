@@ -35,6 +35,6 @@ try:
     st3={'users/u1/data/settings':{'cats':{'Revenu':['Salaire'],V:['Alimentation','Tour de famille'],F:['Frais bancaires']},'budget':{},'custom':{},'modules':{},'env':env3}}
     pg,errs3=page(b,json.dumps(st3),now=dt.datetime(2026,12,2,9));pg.wait_for_timeout(900)
     chk('migration : postes perso intacts',pg.evaluate(CATS),{'Revenu':['Salaire'],V:['Alimentation','Tour de famille'],F:['Frais bancaires']})
-    print('errors',errs,errs2,errs3)
+    print('errors',errs+errs2+errs3)
     print('RÉSULTAT',sum(ok),'/',len(ok))
 finally: srv.terminate()
