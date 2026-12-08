@@ -1745,7 +1745,7 @@ async function effacerBudgets(){
 // ═══════════════ MISES À JOUR ═══════════════
 // APP_VERSION est comparée à /version.json. Une version plus récente en ligne → bandeau « Mettre à jour ».
 // APP_NOTES : nouveautés de cette version, montrées une fois après la mise à jour (vide = correction discrète).
-const APP_VERSION='105';
+const APP_VERSION='106';
 const APP_NOTES=[]; // version 39 : correction foyers // version 36 : corrections de l'audit // version 31 : correction discrète // version 29 : petite amélioration, pas de fenêtre « Quoi de neuf »
 let majDispo=null,majPlusTard=false;
 async function verifMaj(){
@@ -6843,12 +6843,19 @@ async function asstEnvoyer(){
   i.value='';i.style.height='auto';asstBulle('me',esc(txt));
   asstBusy=true;const att=asstBulle('bot','<span style="color:var(--text3)">…</span>');
   try{
-    const token=await window._fb.auth.currentUser.getIdToken();
-    const r=await fetch('/api/assistant',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},
-      body:JSON.stringify({message:txt,history:asstHist,context:asstContexte()})});
-    const out=await r.json().catch(()=>({error:'Réponse illisible du serveur'}));
+    const token=await window._fb.auth.currentUser.getIdToken(),corps=JSON.stringify({message:txt,history:asstHist,context:asstContexte()});
+    let r,out;
+    // Gemini surchargé (503) : on relance tout seul, 2 fois, en prévenant
+    for(let essai=0;essai<3;essai++){
+      r=await fetch('/api/assistant',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},body:corps});
+      out=await r.json().catch(()=>({error:'Réponse illisible du serveur'}));
+      if(r.status!==503||essai===2)break;
+      if(att)att.innerHTML=`<span style="color:var(--text3)">Gemini est très demandé en ce moment, je réessaie (${essai+2}/3)…</span>`;
+      await new Promise(z=>setTimeout(z,essai?10000:5000));
+    }
     att?.remove();
-    if(!r.ok||out.error){asstBulle('err',esc(out.error||('Erreur '+r.status)));return;}
+    if(!r.ok||out.error){asstBulle('err',esc(r.status===503?"Gemini est toujours surchargé. Réessaie dans une ou deux minutes : ton message est encore dans la zone de saisie.":out.error||('Erreur '+r.status)));
+      const i2=document.getElementById('asst-in');if(i2&&!i2.value)i2.value=txt;return;}
     asstHist.push({role:'user',text:txt},{role:'model',text:out.reponse||''});asstHist=asstHist.slice(-8);
     if(out.reponse)asstBulle('bot',esc(out.reponse).replace(/\n/g,'<br>'));
     (out.actions||[]).forEach(a=>{if(a&&a.type==='total')asstTotal(a);else if(a&&a.type==='simulation')asstSimulation(a);else asstFiche(a);});

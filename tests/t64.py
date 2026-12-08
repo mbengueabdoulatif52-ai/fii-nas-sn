@@ -60,6 +60,17 @@ try:
     pg.unroute('**/api/assistant');pg.route('**/api/assistant',lambda r:r.fulfill(status=429,content_type='application/json',body=json.dumps({'error':'Limite gratuite de Gemini atteinte pour le moment. Réessaie dans une minute.'})))
     pg.fill('#asst-in','encore');pg.keyboard.press('Enter');pg.wait_for_timeout(500)
     chk('erreur affichée','Limite gratuite' in pg.inner_text('#asst-chat'),True)
+    # 503 puis réussite : relance automatique
+    n={'k':0}
+    def r503(r):
+      n['k']+=1
+      if n['k']==1:r.fulfill(status=503,content_type='application/json',body=json.dumps({'error':'surchargé'}))
+      else:r.fulfill(status=200,content_type='application/json',body=json.dumps({'reponse':'Me revoilà','actions':[]}))
+    pg.unroute('**/api/assistant');pg.route('**/api/assistant',r503)
+    pg.fill('#asst-in','encore');pg.keyboard.press('Enter');pg.wait_for_timeout(1500)
+    chk('message d\'attente pendant la relance','je réessaie (2/3)' in pg.inner_text('#asst-chat'),True)
+    pg.wait_for_timeout(5000)
+    chk('réponse après relance',(n['k'],'Me revoilà' in pg.inner_text('#asst-chat')),(2,True))
     print('errors',errs)
     print('RÉSULTAT',sum(ok),'/',len(ok))
 finally: srv.terminate()
