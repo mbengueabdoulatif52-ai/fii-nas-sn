@@ -40,6 +40,7 @@ try:
     pg.click('#asst-btn');pg.fill('#asst-in','plein de choses');pg.keyboard.press('Enter');pg.wait_for_timeout(800)
     ctx=recu['body']['context']
     chk('envoyé : jeton, message, données',(recu['auth'],recu['body']['message'],ctx['poches']['aRepartir'],len(ctx['comptes']),ctx['transactions'][0][0]),('Bearer jeton','plein de choses',360000,3,'x2'))
+    chk('totaux calculés par l\'appli',(ctx['totaux']['totalComptes'],ctx['totaux']['aRepartir'],ctx['poches']['colonnes'][6]),(357500,360000,'depassementDuPrevu'))
     fiches=pg.locator('#asst-chat .af-ok');chk('9 fiches valides, 2 refusées',(fiches.count(),pg.locator('#asst-chat >> text=précise-le').count()),(9,2))
     t=pg.inner_text('#asst-chat')
     chk('fiche frais + nouveau poste',('+ 35 F de frais' in t,'Nouveau poste, il sera créé' in t),(True,True))

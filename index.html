@@ -1745,7 +1745,7 @@ async function effacerBudgets(){
 // ═══════════════ MISES À JOUR ═══════════════
 // APP_VERSION est comparée à /version.json. Une version plus récente en ligne → bandeau « Mettre à jour ».
 // APP_NOTES : nouveautés de cette version, montrées une fois après la mise à jour (vide = correction discrète).
-const APP_VERSION='98';
+const APP_VERSION='99';
 const APP_NOTES=[]; // version 39 : correction foyers // version 36 : corrections de l'audit // version 31 : correction discrète // version 29 : petite amélioration, pas de fenêtre « Quoi de neuf »
 let majDispo=null,majPlusTard=false;
 async function verifMaj(){
@@ -6755,12 +6755,24 @@ function asstContexte(){
   const auj=todayStr(),ctx={aujourdhui:auj,postes:{},comptes:[],dettes:[],poches:{actif:envOn()}};
   Object.keys(CATS).forEach(c=>ctx.postes[c]=getAllPostes(c));
   if(modules.comptes)ctx.comptes=comptes.map(c=>[c.id,c.nom,c.type,soldeCompte(c)]);
+  // Totaux déjà calculés : l'IA additionne mal, elle doit reprendre ces chiffres tels quels
+  ctx.totaux={};
+  if(modules.comptes&&comptes.length)ctx.totaux.totalComptes=comptes.reduce((x,c)=>x+soldeCompte(c),0);
+  if(modules.dettes){ctx.totaux.onMeDoit=dettes.filter(d=>d.sens==='pret').reduce((x,d)=>x+resteDette(d),0);
+    ctx.totaux.jeDois=dettes.filter(d=>d.sens==='emprunt').reduce((x,d)=>x+resteDette(d),0);}
   if(modules.dettes)ctx.dettes=dettes.map(d=>[d.id,d.sens,d.personne,d.montant,resteDette(d),d.date]);
   ctx.colonnesDettes=['id','sens','personne','montant','reste','date'];
   if(envOn()){const S=envStatsPeriode(),P=S.P,Pe=envPeriode();
     ctx.poches.aRepartir=S.C.ar;ctx.poches.debutPeriode=S.d0;ctx.poches.finPeriode=Pe.fin||null;
+    const fin=Pe.fin||null,jours=fin?Math.max(1,nbJours(auj,fin)):null;
+    ctx.poches.joursRestants=jours;
+    ctx.poches.colonnes=['poste','categorie','reste','prevu','recuSurPeriode','depenseSurPeriode','depassementDuPrevu','parJourJusquaFin'];
     ctx.poches.liste=[...P.fix.map(p=>[p,'Dépenses fixes']),...P.vari.map(p=>[p,'Dépenses variables']),...P.epa.map(p=>[p,'Epargne'])]
-      .map(([p,c])=>[p,c,S.R[p]?S.R[p].sol:0,envHabit(p),S.R[p]?S.R[p].dep:0]);}
+      .map(([p,c])=>{const R=S.R[p]||{sol:0,dep:0,recu:0},h=envHabit(p);
+        return[p,c,R.sol,h,R.recu,R.dep,h>0&&R.dep>h?R.dep-h:0,jours&&R.sol>0&&c==='Dépenses variables'?Math.floor(R.sol/jours):null];});
+    ctx.totaux.totalPoches=Object.values(S.C.sol).reduce((x,v)=>x+v,0);
+    ctx.totaux.pochesDansLeRouge=ctx.poches.liste.filter(l=>l[2]<0).map(l=>[l[0],l[2]]);
+    ctx.totaux.aRepartir=S.C.ar;}
   // Totaux par mois (6 derniers) et par poste
   const mois={},m0=addJ(auj,-185).slice(0,7);
   txs.filter(t=>t.date&&t.date.slice(0,7)>=m0&&t.date<=auj).forEach(t=>{const m=t.date.slice(0,7),k=t.cat+' / '+t.poste;
