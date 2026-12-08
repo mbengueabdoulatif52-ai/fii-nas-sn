@@ -23,7 +23,6 @@ try:
     t=pg.inner_text('#asst-chat').replace(' ',' ')
     chk('fiches',('Corriger le solde · Wave' in t,'300 000 F → réel : 4 829 F' in t,'Le solde est déjà juste' in t,'Compte non reconnu' in t),(True,True,True,True))
     pg.locator('#asst-chat .af-ok').first.click();pg.wait_for_timeout(600)
-    chk('écart transmis à l\'assistant (avant)',E('asstContexte().totaux.ecartComptesPoches'),0)
     chk('Wave corrigé, Espèces intact',E("comptes.map(c=>soldeCompte(c))"),[4829,60000])
     chk('écart après correction',E('asstContexte().totaux.ecartComptesPoches'),4829-300000)
     print('errors',errs)
