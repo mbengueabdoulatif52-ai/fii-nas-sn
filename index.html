@@ -1745,7 +1745,7 @@ async function effacerBudgets(){
 // ═══════════════ MISES À JOUR ═══════════════
 // APP_VERSION est comparée à /version.json. Une version plus récente en ligne → bandeau « Mettre à jour ».
 // APP_NOTES : nouveautés de cette version, montrées une fois après la mise à jour (vide = correction discrète).
-const APP_VERSION='97';
+const APP_VERSION='98';
 const APP_NOTES=[]; // version 39 : correction foyers // version 36 : corrections de l'audit // version 31 : correction discrète // version 29 : petite amélioration, pas de fenêtre « Quoi de neuf »
 let majDispo=null,majPlusTard=false;
 async function verifMaj(){
@@ -6864,6 +6864,9 @@ function asstPrep(x){
       +(envOn()&&t!=='revenu'?' · pris dans la poche '+esc(nomP(a.poste)):'')+(a.nouveau?'<br><span style="color:var(--amber)">Nouveau poste, il sera créé</span>':'');
     if(modules.comptes&&comptes.length&&!cpt)r.avert='Compte non précisé : enregistrée sans compte.';
     if(!a.montant)r.err='Montant manquant';
+    // Poche qui passera dans le rouge (frais compris, ils sortent de la même poche)
+    if(envOn()&&t!=='revenu'&&a.montant){const sAv=a.nouveau?0:(envCalc().sol[a.poste]||0),ap=sAv-a.montant-a.frais;
+      if(ap<0)r.rouge=nomP(a.poste)+' passera à '+fmtSigne(ap)+(sAv>0?' (il reste '+fmt(sAv)+' F)':sAv<0?' (déjà à '+fmtSigne(sAv)+')':'');}
     return r;
   }
   if(t==='repartir'){
@@ -6935,6 +6938,7 @@ function asstFiche(x){
   f.innerHTML=`<div style="display:flex;justify-content:space-between;gap:10px;font-size:14px"><b>${r.titre||''}</b><b>${r.montant?fmt(r.montant)+' F':''}</b></div>
     <div style="font-size:12px;color:var(--text2);margin-top:3px;line-height:1.5">${r.detail||''}</div>
     ${r.avert?`<div style="font-size:12px;color:var(--amber);margin-top:4px">${esc(r.avert)}</div>`:''}
+    ${r.rouge?`<div style="font-size:12px;color:var(--red);margin-top:4px">⚠ ${esc(r.rouge)}</div>`:''}
     ${r.err?`<div style="font-size:12px;color:var(--red);margin-top:4px">${esc(r.err)} : précise-le à l'assistant.</div>`:
     `<div class="af-act" style="display:flex;gap:8px;margin-top:9px">
       <button class="af-ok" style="padding:7px 14px;border-radius:var(--rs);border:none;background:${r.danger?'var(--red)':'var(--blue)'};color:#fff;font-weight:600;font-size:13px;cursor:pointer;font-family:var(--font)">${r.danger?'Supprimer':'Valider'}</button>
@@ -6945,9 +6949,35 @@ function asstFiche(x){
   f.querySelector('.af-no').onclick=()=>{zone.innerHTML='<span style="font-size:12px;color:var(--text3)">Ignorée</span>';};
   f.querySelector('.af-ok').onclick=async()=>{
     zone.innerHTML='<span style="font-size:12px;color:var(--text3)">Enregistrement…</span>';
-    try{await asstExec(r.a);zone.innerHTML='<span style="font-size:12px;color:var(--green);font-weight:600">✓ Enregistrée</span>';renderCurrent();}
+    try{const id=await asstExec(r.a);zone.innerHTML='<span style="font-size:12px;color:var(--green);font-weight:600">✓ Enregistrée</span>';renderCurrent();
+      // attendre que la dépense soit dans les données locales avant de regarder la poche
+      for(let k=0;id&&k<30&&!txs.some(t=>t.id===id);k++)await new Promise(z=>setTimeout(z,100));
+      asstCombler(f,r.a);}
     catch(e){zone.innerHTML=`<span style="font-size:12px;color:var(--red)">Non enregistrée : ${esc(e.message||String(e))}</span>`;}
   };
+}
+// Après une dépense qui met sa poche dans le rouge : la combler tout de suite (À répartir ou autre poche)
+function asstCombler(f,a){
+  if(!envOn()||!['depense','epargne'].includes(a.type))return;
+  const C=envCalc(),s=C.sol[a.poste]||0;if(s>=0)return;
+  const manque=-s,box=document.createElement('div');box.className='af-comb';
+  box.style.cssText='margin-top:9px;padding-top:9px;border-top:1px solid var(--border)';
+  box.innerHTML=`<div style="font-size:13.5px">${esc(nomP(a.poste))} est à <b style="color:var(--red)">${fmtSigne(s)}</b>. Tu la combles ?</div>
+    <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
+      ${C.ar>=manque?`<button class="ac-ar" style="padding:7px 12px;border-radius:var(--rs);border:none;background:var(--blue);color:#fff;font-weight:600;font-size:12.5px;cursor:pointer;font-family:var(--font)">Prendre ${fmt(manque)} dans À répartir</button>`:''}
+      <button class="ac-dp" style="padding:7px 12px;border-radius:var(--rs);border:1px solid var(--border2);background:none;color:var(--text);font-size:12.5px;cursor:pointer;font-family:var(--font)">Depuis une autre poche</button>
+      <button class="ac-no" style="padding:7px 10px;border:none;background:none;color:var(--text2);font-size:12.5px;cursor:pointer;font-family:var(--font)">Plus tard</button></div>
+    <div style="font-size:11.5px;color:var(--text3);margin-top:6px">À répartir : ${fmtSigne(C.ar)}</div>`;
+  f.appendChild(box);const c=document.getElementById('asst-chat');if(c)c.scrollTop=c.scrollHeight;
+  const fin=t=>{box.innerHTML=`<span style="font-size:12px;color:${t?'var(--green)':'var(--text3)'};font-weight:${t?600:400}">${t||'Laissée dans le rouge'}</span>`;};
+  box.querySelector('.ac-no').onclick=()=>fin('');
+  const ar=box.querySelector('.ac-ar');
+  if(ar)ar.onclick=async()=>{ar.disabled=true;try{const s2=envCalc().sol[a.poste]||0;if(s2<0){env.mv.push({id:envNouvId(),g:envNouvId(),d:todayStr(),de:ENV_AR,vers:a.poste,amt:-s2,t:'rep'});await envSave();}
+    fin('✓ '+nomP(a.poste)+' comblée');}catch(e){ar.disabled=false;toast('Non enregistré : '+e.message);}};
+  box.querySelector('.ac-dp').onclick=()=>{openDeplacer(null,a.poste);const sh=document.getElementById('cpt-sheet');if(sh)sh.style.zIndex='3100';
+    // Quand l'écran Déplacer se ferme, on met la fiche à jour
+    const obs=setInterval(()=>{if(!document.getElementById('cpt-sheet')){clearInterval(obs);const s3=envCalc().sol[a.poste]||0;
+      if(s3>=0)fin('✓ '+nomP(a.poste)+' comblée');}},400);};
 }
 async function asstExec(a){
   const{db,collection,addDoc,doc,setDoc,deleteDoc}=window._fb,ts=new Date().toISOString(),base=dataPath();
@@ -6958,7 +6988,7 @@ async function asstExec(a){
     const ref=await addDoc(collection(db,base+'/transactions'),t);
     if(a.frais>0){await assurePocheFrais();
       await addDoc(collection(db,base+'/transactions'),{amt:a.frais,date:a.date,cat:'Dépenses variables',poste:'Frais',cmt:'Frais '+nomCpt(a.compte)+' · '+(a.note||a.poste),compte:a.compte,frais:'pay',fraisDe:refId(ref),fraisPoste:a.poste,ts,createdBy:userName,createdById:uid});}
-    return;
+    return refId(ref);
   }
   if(a.type==='repartir'){const g=envNouvId(),d=todayStr();a.lignes.forEach(l=>env.mv.push({id:envNouvId(),g,d,de:ENV_AR,vers:l.poste,amt:l.montant,t:'rep'}));await envSave();return;}
   if(a.type==='deplacer'){env.mv.push({id:envNouvId(),d:todayStr(),de:a.de,vers:a.vers,amt:a.montant,t:'dep'});await envSave();return;}
