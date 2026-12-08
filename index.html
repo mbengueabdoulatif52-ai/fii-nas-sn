@@ -1745,7 +1745,7 @@ async function effacerBudgets(){
 // ═══════════════ MISES À JOUR ═══════════════
 // APP_VERSION est comparée à /version.json. Une version plus récente en ligne → bandeau « Mettre à jour ».
 // APP_NOTES : nouveautés de cette version, montrées une fois après la mise à jour (vide = correction discrète).
-const APP_VERSION='103';
+const APP_VERSION='104';
 const APP_NOTES=[]; // version 39 : correction foyers // version 36 : corrections de l'audit // version 31 : correction discrète // version 29 : petite amélioration, pas de fenêtre « Quoi de neuf »
 let majDispo=null,majPlusTard=false;
 async function verifMaj(){
@@ -6851,7 +6851,7 @@ async function asstEnvoyer(){
     if(!r.ok||out.error){asstBulle('err',esc(out.error||('Erreur '+r.status)));return;}
     asstHist.push({role:'user',text:txt},{role:'model',text:out.reponse||''});asstHist=asstHist.slice(-8);
     if(out.reponse)asstBulle('bot',esc(out.reponse).replace(/\n/g,'<br>'));
-    (out.actions||[]).forEach(a=>{if(a&&a.type==='total')asstTotal(a);else asstFiche(a);});
+    (out.actions||[]).forEach(a=>{if(a&&a.type==='total')asstTotal(a);else if(a&&a.type==='simulation')asstSimulation(a);else asstFiche(a);});
   }catch(e){att?.remove();asstBulle('err',"L'assistant n'a pas pu répondre. Vérifie ta connexion et réessaie.");}
   finally{asstBusy=false;}
 }
@@ -6877,6 +6877,63 @@ function asstTotal(x){
     ${lignes.length>8?`<div style="font-size:11.5px;color:var(--text3);margin-top:3px">+ ${lignes.length-8} autres postes</div>`:''}</div>`);
   // Pour que la suite de la conversation connaisse le résultat
   asstHist.push({role:'model',text:'(Calcul de l\'appli) '+titre+' '+per+' : '+tot+' F.'});asstHist=asstHist.slice(-8);
+}
+
+// Simulation d'épargne : l'IA propose des limites par poste, l'appli calcule tout (moyennes des derniers mois complets)
+function simBase(){
+  const auj=todayStr(),mois=[];
+  for(let k=1;k<=3;k++){const d=new Date(+auj.slice(0,4),+auj.slice(5,7)-1-k,1),fin=new Date(d.getFullYear(),d.getMonth()+1,0).getDate(),
+    m=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'),du=m+'-01',au=m+'-'+String(fin).padStart(2,'0');
+    const L=txs.filter(t=>t.date>=du&&t.date<=au);if(L.some(t=>t.cat==='Revenu'||ASST_CAT_DEP.includes(t.cat)))mois.push(L);}
+  const n=mois.length;if(!n)return null;
+  const tout=mois.flat(),som=f=>Math.round(tout.filter(f).reduce((a,t)=>a+(t.amt||0),0)/n),parPoste={};
+  tout.filter(t=>ASST_CAT_DEP.includes(t.cat)).forEach(t=>parPoste[t.poste]=(parPoste[t.poste]||0)+(t.amt||0));
+  Object.keys(parPoste).forEach(p=>parPoste[p]=Math.round(parPoste[p]/n));
+  return{n,entrees:som(t=>t.cat==='Revenu'),depenses:som(t=>ASST_CAT_DEP.includes(t.cat)),parPoste};
+}
+function asstSimulation(x){
+  const B=simBase(),objectif=asstMontant(x.objectif);
+  if(!B){asstBulle('bot',"Je ne peux pas simuler : il n'y a pas encore de mois complet dans ton historique. Réessaie le mois prochain.");return;}
+  const tous=Object.values(CATS).flat(),lim=[];
+  (x.limites||[]).forEach(l=>{const p=tous.find(q=>q.toLowerCase()===String(l.poste||'').toLowerCase());const m=asstMontant(l.montant);
+    if(p&&!lim.some(z=>z.poste===p))lim.push({poste:p,limite:m});});
+  if(!lim.length){asstBulle('err',"La simulation ne contient aucun poste reconnu : redemande à l'assistant.");return;}
+  const c=document.getElementById('asst-chat');if(!c)return;
+  const f=document.createElement('div');
+  f.style.cssText='align-self:stretch;border:1px solid var(--border2);border-radius:var(--rs);padding:10px 12px;background:var(--surf)';
+  c.appendChild(f);
+  const dessiner=edit=>{
+    lim.forEach(l=>{l.moy=B.parPoste[l.poste]||0;l.gain=Math.max(0,l.moy-l.limite);});
+    const gain=lim.reduce((a,l)=>a+l.gain,0),dep=B.depenses-gain,epa=B.entrees-dep,ecart=objectif?objectif-epa:0;
+    const cel='text-align:right;white-space:nowrap';
+    f.innerHTML=`<b>Simulation${objectif?' · objectif '+fmt(objectif)+' F / mois':''}</b>
+      <div style="font-size:11.5px;color:var(--text2);margin:2px 0 8px">Moyenne sur ${B.n} mois complet${B.n>1?'s':''} · calculé par l'appli${B.n<3?' · historique encore court':''}</div>
+      <div style="display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;gap:5px 10px;font-size:12.5px;align-items:center">
+        <span style="color:var(--text3)">Poste</span><span style="color:var(--text3);${cel}">Moyenne</span><span style="color:var(--text3);${cel}">Limite</span><span style="color:var(--text3);${cel}">Gagné</span>
+        ${lim.map((l,i)=>`<span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(nomP(l.poste))}</span><span style="${cel}">${fmt(l.moy)}</span>
+          <span style="${cel};font-weight:600">${edit?`<input class="finp sim-l" data-i="${i}" inputmode="numeric" value="${fmtSansMasque(l.limite)}" oninput="fmtAmtInput(this)" style="width:84px;padding:5px 7px;text-align:right">`:fmt(l.limite)}</span>
+          <span style="${cel};color:${l.gain?'var(--green)':'var(--text3)'}">${l.gain?'+'+fmt(l.gain):l.limite>l.moy?'déjà sous':'0'}</span>`).join('')}
+      </div>
+      <div style="border-top:1px solid var(--border);margin-top:8px;padding-top:8px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 10px;font-size:13px">
+        <span style="color:var(--text2)">Entrées moyennes</span><span style="${cel}">${fmt(B.entrees)} F</span>
+        <span style="color:var(--text2)">Dépenses avec ces limites</span><span style="${cel}">− ${fmt(dep)} F</span>
+        <b>Épargne possible</b><b style="${cel};color:${epa<0?'var(--red)':'var(--text)'}">${fmtSigne(epa)}</b></div>
+      ${objectif?`<div style="margin-top:8px;padding:7px 10px;border-radius:var(--rs);font-size:12.5px;${ecart>0?'background:rgba(255,159,10,.14);color:var(--amber)':'background:rgba(48,209,88,.14);color:var(--green)'}">
+        ${ecart>0?'Il manque '+fmt(ecart)+' F pour atteindre '+fmt(objectif)+' F.':'Objectif atteint'+(ecart<0?' avec '+fmt(-ecart)+' F de marge.':'.')}</div>`:''}
+      <div class="sim-act" style="display:flex;gap:8px;margin-top:9px;flex-wrap:wrap">
+        ${edit?`<button class="sim-ok" style="padding:7px 12px;border-radius:var(--rs);border:none;background:var(--blue);color:#fff;font-weight:600;font-size:12.5px;cursor:pointer;font-family:var(--font)">Recalculer</button>`
+        :`${envOn()?`<button class="sim-fix" style="padding:7px 12px;border-radius:var(--rs);border:none;background:var(--blue);color:#fff;font-weight:600;font-size:12.5px;cursor:pointer;font-family:var(--font)">Fixer ces montants prévus</button>`:''}
+          <button class="sim-adj" style="padding:7px 12px;border-radius:var(--rs);border:1px solid var(--border2);background:none;color:var(--text);font-size:12.5px;cursor:pointer;font-family:var(--font)">Ajuster</button>`}</div>`;
+    if(edit)f.querySelector('.sim-ok').onclick=()=>{f.querySelectorAll('.sim-l').forEach(i=>{lim[+i.dataset.i].limite=Math.max(0,Math.round(parseAmt(i.value)||0));});dessiner(false);};
+    else{f.querySelector('.sim-adj').onclick=()=>dessiner(true);
+      const fx=f.querySelector('.sim-fix');
+      if(fx)fx.onclick=async()=>{fx.disabled=true;try{env.habit=env.habit||{};lim.forEach(l=>env.habit[l.poste]=l.limite);await envSave();
+        f.querySelector('.sim-act').innerHTML='<span style="font-size:12px;color:var(--green);font-weight:600">✓ Montants prévus fixés pour '+lim.length+' poche'+(lim.length>1?'s':'')+'</span>';}
+        catch(e){fx.disabled=false;toast('Non enregistré : '+e.message);}};}
+    c.scrollTop=c.scrollHeight;
+  };
+  dessiner(false);
+  asstHist.push({role:'model',text:'(Simulation de l\'appli) limites '+lim.map(l=>l.poste+' '+l.limite).join(', ')+'.'});asstHist=asstHist.slice(-8);
 }
 
 // ── Dictée (Chrome Android / ordinateur)
