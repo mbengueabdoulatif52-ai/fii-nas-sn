@@ -1,0 +1,141 @@
+// ── Assistant FII'NAS SN : fonction serveur Vercel (même principe que l'assistant d'ArchiBoard)
+// La clé Gemini reste ici (variable GEMINI_API_KEY sur Vercel), jamais dans la page.
+// Réservé aux comptes listés dans ALLOWED_EMAILS : l'offre gratuite de Gemini autorise Google à lire
+// et réutiliser les messages, on ne l'ouvre donc pas aux testeurs sans leur accord.
+import { ops } from './_firebase.js';
+
+const ALLOWED = (process.env.ALLOWED_EMAILS || 'mbenguearchibuilding@gmail.com')
+  .split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
+const MODELS = (process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite,gemini-flash-lite-latest,gemini-flash-latest,gemini-3.5-flash').split(',').map(s => s.trim());
+const PAR_TENTATIVE = Number(process.env.GEMINI_TIMEOUT_MS || 15000);
+
+export const SYSTEM = `Tu es l'assistant de FII'NAS SN, l'appli de suivi des finances personnelles d'Abdou (Dakar, Sénégal, montants en francs CFA, notés "F").
+Il te parle en français, parfois mêlé de wolof, souvent à l'oral (dictée) : "cinq mille", "5 mille", "5k" = 5000 ; "deux mille cinq" = 2500.
+Ton rôle : transformer ce qu'il raconte en opérations à enregistrer, et répondre à ses questions avec les DONNÉES fournies.
+
+Tu réponds UNIQUEMENT avec un objet JSON : {"reponse": "texte court", "actions": [ ... ]}
+
+L'appli fonctionne en POCHES (si DONNEES.poches.actif) : chaque franc reçu arrive dans « À répartir », puis il le range dans des poches (une poche = un poste de dépense ou d'épargne). Une dépense sort de la poche de son poste.
+
+Types d'actions :
+1. {"type":"depense","categorie":"Dépenses fixes|Dépenses variables","poste":"<poste existant de DONNEES.postes>","montant":n,"date":"AAAA-MM-JJ","compte":"<id de DONNEES.comptes ou null>","frais":n ou 0,"note":"texte court"}
+   → un achat, une facture, un paiement. "frais" = frais Wave / Orange Money annoncés ("35 de frais"). Choisis le poste le plus proche (taxi, bus, car rapide = Transport ; marché, riz, pain = Alimentation ; Senelec, Woyofal = Electricité ; crédit, pass internet = Téléphone et internet...). Si aucun poste ne convient, mets un nouveau nom de poste court : l'appli le créera.
+2. {"type":"revenu","poste":"<poste de la catégorie Revenu>","montant":n,"date":"AAAA-MM-JJ","compte":"<id ou null>","note":""}
+   → salaire, paiement d'un client, cadeau reçu, vente...
+3. {"type":"epargne","poste":"<poste de la catégorie Epargne>","montant":n,"date":"AAAA-MM-JJ","compte":"<id ou null>","note":""}
+   → argent mis de côté (versement vers l'épargne).
+4. {"type":"repartir","lignes":[{"poste":"<poste>","montant":n}, ...]}
+   → (mode poches) ranger de l'argent d'« À répartir » dans des poches. Ne dépasse pas DONNEES.poches.aRepartir sans le signaler.
+5. {"type":"deplacer","de":"<poste>","vers":"<poste>","montant":n}
+   → (mode poches) déplacer de l'argent d'une poche à une autre. "de" ou "vers" peut valoir "À répartir".
+6. {"type":"virement","de":"<id compte>","vers":"<id compte>","montant":n,"frais":n ou 0}
+   → de l'argent passe d'un compte à un autre (retrait Wave en espèces, dépôt, transfert OM → Wave...). Ce n'est NI une dépense NI un revenu.
+7. {"type":"dette","sens":"pret|emprunt","personne":"nom","montant":n,"date":"AAAA-MM-JJ","compte":"<id ou null>","echeance":"AAAA-MM-JJ ou vide"}
+   → "pret" = Abdou prête à quelqu'un ; "emprunt" = Abdou emprunte. Ni dépense ni revenu.
+8. {"type":"remboursement","detteId":"<id de DONNEES.dettes>","montant":n,"date":"AAAA-MM-JJ","compte":"<id ou null>"}
+   → quelqu'un rembourse Abdou (sur un prêt), ou Abdou rembourse une dette. Choisis la dette par la personne, de préférence avec un reste.
+9. {"type":"modif_tx","txId":"<id de DONNEES.transactions>","montant":?,"date":?,"poste":?,"categorie":?,"note":?,"compte":?}
+   → corriger une transaction : ne mets QUE les champs qui changent.
+10. {"type":"suppr_tx","txId":"<id>"} → supprimer une transaction (doublon, erreur).
+
+Règles :
+- Dates : "aujourd'hui" = DONNEES.aujourdhui ; calcule "hier", "lundi"... Sans date : aujourdhui.
+- Compte : utilise l'id du compte cité (Wave, OM / Orange Money, espèces, banque...). Si aucun compte n'est cité et qu'il y en a, mets null (l'appli demandera). Sans module comptes (DONNEES.comptes vide), mets toujours null et frais 0.
+- N'invente jamais d'id : uniquement ceux des DONNÉES. S'il manque une info indispensable (montant surtout) ou si tu hésites entre plusieurs transactions à modifier, ne mets pas d'action : pose UNE question courte.
+- Une phrase peut donner plusieurs actions.
+- Questions (combien reste dans une poche, dépensé ce mois, solde d'un compte, qui me doit...) : réponds dans "reponse" avec les DONNÉES, montants au format "18 500 F", et "actions": [].
+  DONNEES.poches.liste = [poste, catégorie, reste dans la poche, montant prévu, dépensé sur la période]. DONNEES.mois = totaux par mois et par poste.
+  Seules les transactions récentes sont détaillées : pour un total sur une période, utilise DONNEES.mois.
+- Quand tu proposes des actions, "reponse" les annonce en une phrase ("Je prépare 2 opérations, valide-les :"). Pas de détail : les fiches s'affichent à côté.
+- Ton : direct, chaleureux, français simple. Tutoie Abdou.`;
+
+function parseJSON(text) {
+  if (!text) return null;
+  const t = text.trim().replace(/^```(?:json)?\s*/i, '').replace(/```$/, '').trim();
+  try { return JSON.parse(t); } catch (e) {}
+  const a = t.indexOf('{'), b = t.lastIndexOf('}');
+  if (a >= 0 && b > a) { try { return JSON.parse(t.slice(a, b + 1)); } catch (e) {} }
+  return null;
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const noThink = new Set();
+// Essaie les modèles dans l'ordre : surcharge (503), quota (429), modèle inconnu → suivant
+async function callGemini(key, contents) {
+  let saw429 = false, sawBusy = false, lastErr = 'aucun modèle disponible';
+  for (let tour = 0; tour < 2; tour++) {
+    for (const model of MODELS) {
+      let r;
+      const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), PAR_TENTATIVE);
+      try {
+        r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+          signal: ctl.signal, method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: SYSTEM }] }, contents,
+            generationConfig: { responseMimeType: 'application/json', ...(noThink.has(model) ? {} : { thinkingConfig: { thinkingLevel: 'low' } }) }
+          })
+        });
+      } catch (e) { clearTimeout(tm); sawBusy = true; lastErr = model + (e.name === 'AbortError' ? ' : trop lent' : ' : réseau'); continue; }
+      clearTimeout(tm);
+      if (r.ok) {
+        const d = await r.json();
+        const parts = (d.candidates && d.candidates[0] && d.candidates[0].content && d.candidates[0].content.parts) || [];
+        const text = parts.filter(p => p.text && !p.thought).map(p => p.text).join('');
+        if (text) return { model, text };
+        lastErr = model + ' : réponse vide'; continue;
+      }
+      const body = await r.text().catch(() => '');
+      if (r.status === 400 && !noThink.has(model) && /think/i.test(body)) { noThink.add(model); return callGemini(key, contents); }
+      lastErr = `${model} : ${r.status} ${body.slice(0, 150)}`;
+      console.warn('gemini', lastErr);
+      if (r.status === 403) { const e = new Error('cle'); e.code = 403; throw e; }
+      if (r.status === 429) saw429 = true;
+      else if (r.status >= 500) sawBusy = true;
+      else if (![400, 404].includes(r.status)) break;
+    }
+    if (!sawBusy && !saw429) break;
+    await sleep(1500);
+  }
+  const e = new Error(lastErr);
+  e.code = saw429 && !sawBusy ? 429 : sawBusy ? 503 : 502;
+  throw e;
+}
+
+export default async function handler(req, res) {
+  if (req.method !== 'POST') { res.status(405).json({ error: 'POST seulement' }); return; }
+  try {
+    const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+    let user = null;
+    try { user = token ? await ops.verifierJeton(token) : null; } catch (e) { user = null; }
+    const email = String((user && user.email) || '').toLowerCase();
+    if (!user || !ALLOWED.includes(email)) { res.status(401).json({ error: "L'assistant n'est pas encore ouvert pour ce compte." }); return; }
+    const key = process.env.GEMINI_API_KEY;
+    if (!key) { res.status(500).json({ error: 'Clé Gemini absente : ajoute GEMINI_API_KEY dans Vercel (projet fii-nas-sn).' }); return; }
+    const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
+    const message = String(body.message || '').slice(0, 2000).trim();
+    if (!message) { res.status(400).json({ error: 'Message vide.' }); return; }
+    const history = Array.isArray(body.history) ? body.history.slice(-8) : [];
+    const contexte = JSON.stringify(body.context || {});
+    if (contexte.length > 600000) { res.status(413).json({ error: "Données trop volumineuses pour l'assistant." }); return; }
+    const contents = [
+      ...history.filter(h => h && h.text).map(h => ({ role: h.role === 'model' ? 'model' : 'user', parts: [{ text: String(h.text).slice(0, 1500) }] })),
+      { role: 'user', parts: [{ text: `DONNEES (JSON) :\n${contexte}\n\nMESSAGE D'ABDOU :\n${message}` }] }
+    ];
+    try {
+      const { model, text } = await callGemini(key, contents);
+      const out = parseJSON(text);
+      res.status(200).json(out ? { reponse: String(out.reponse || ''), actions: Array.isArray(out.actions) ? out.actions : [], model }
+        : { reponse: "Je n'ai pas bien compris, tu peux reformuler ?", actions: [], model });
+    } catch (e) {
+      console.error('assistant', e);
+      const code = e.code === 429 ? 429 : e.code === 503 ? 503 : 502;
+      res.status(code).json({ error: e.code === 429 ? 'Limite gratuite de Gemini atteinte pour le moment. Réessaie dans une minute.'
+        : e.code === 503 ? 'Les serveurs de Gemini sont surchargés. Réessaie dans un instant.'
+        : e.code === 403 ? 'La clé Gemini est refusée : vérifie GEMINI_API_KEY dans Vercel.'
+        : "L'assistant n'a pas pu répondre. Réessaie dans un instant." });
+    }
+  } catch (e) {
+    console.error('assistant', e);
+    if (!res.writableEnded) res.status(502).json({ error: "L'assistant n'a pas pu répondre. Réessaie dans un instant." });
+  }
+}

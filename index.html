@@ -394,6 +394,7 @@ select option{background:#1F2840;color:#F1F4FA}
       </div>
     </div>
     <div style="display:flex;align-items:center;gap:6px">
+      <button id="asst-btn" onclick="openAssistant()" aria-label="Assistant" style="display:none;width:32px;height:32px;border-radius:10px;border:0.5px solid var(--border);background:var(--surf2);cursor:pointer;align-items:center;justify-content:center;color:var(--blue)"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg></button>
       <button id="hide-btn" onclick="toggleHide()" style="width:32px;height:32px;border-radius:10px;border:0.5px solid var(--border);background:var(--surf2);cursor:pointer;display:flex;align-items:center;justify-content:center;color:var(--text2);transition:.2s"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button>
       <button id="theme-btn" onclick="toggleTheme()" style="width:32px;height:32px;border-radius:10px;border:0.5px solid var(--border);background:var(--surf2);cursor:pointer;display:flex;align-items:center;justify-content:center;color:var(--text2);transition:.2s"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></button>
       <div class="msel-wrap" id="gm-wrap">
@@ -1744,7 +1745,7 @@ async function effacerBudgets(){
 // ═══════════════ MISES À JOUR ═══════════════
 // APP_VERSION est comparée à /version.json. Une version plus récente en ligne → bandeau « Mettre à jour ».
 // APP_NOTES : nouveautés de cette version, montrées une fois après la mise à jour (vide = correction discrète).
-const APP_VERSION='96';
+const APP_VERSION='97';
 const APP_NOTES=[]; // version 39 : correction foyers // version 36 : corrections de l'audit // version 31 : correction discrète // version 29 : petite amélioration, pas de fenêtre « Quoi de neuf »
 let majDispo=null,majPlusTard=false;
 async function verifMaj(){
@@ -5473,6 +5474,7 @@ function actionRaccourci(){
   if(!a)return false;
   try{history.replaceState(null,'',location.pathname);}catch(e){}
   if(a==='comptes'){goP('cpt',null);return true;}
+  if(a==='assistant'){openAssistant();return true;}
   if(a==='depense'||a==='entree'){
     goP('add',document.querySelectorAll('.ni')[2]);
     const chip=[...document.querySelectorAll('#page-add .chip')].find(c=>(c.getAttribute('onclick')||'').includes(a==='entree'?"'Revenu'":"'Dépenses variables'"));
@@ -5483,7 +5485,7 @@ function actionRaccourci(){
 }
 async function renderDash(){
   if(!_qdnFait){_qdnFait=true;if(actionRaccourci())return;setTimeout(quoiDeNeuf,600);setTimeout(guideAuto,2500);setTimeout(()=>{let g=null;try{g=localStorage.getItem('fiinas-guide');}catch(e){}if(g)proposerProtection();},4500);}
-  renderBackupBanner();
+  renderBackupBanner();majBoutonAsst();
   renderVueSwitch();renderEnvDash();envNav();
   renderCptDash();renderObjDash();renderDetDash();renderPointBanner();renderRecurDash();renderMajBanner();renderBilanDash();renderBilanMoisDash();renderPrepDash();renderFoyerDash();
   if(isAnnual()){const h=document.getElementById('hero');h.className='hero';h.onclick=null;h.style.cursor='';['watch','cpt-dash','obj-dash','det-dash','point-banner','bilan-dash','bilanm-dash','prep-dash'].forEach(i=>{const e=document.getElementById(i);if(e)e.innerHTML='';});document.getElementById('detail-wrap').style.display='block';renderDashAnnual();return;}
@@ -6739,6 +6741,254 @@ function showLockScreen(isSetup=false){
 }
 
 let pinInput='';
+// ═══════════════ ASSISTANT (texte ou voix → opérations à valider) ═══════════════
+// Même principe que l'assistant d'ArchiBoard : la page envoie le message et un résumé des données à
+// /api/assistant (Gemini), reçoit des actions, les montre en fiches ; rien n'est enregistré sans « Valider ».
+// Réservé aux comptes listés (offre Gemini gratuite : Google peut lire les messages).
+const ASST_EMAILS=['mbenguearchibuilding@gmail.com'];
+let asstHist=[],asstBusy=false;
+function asstAutorise(){try{const u=window._fb.auth.currentUser;return !espace&&!!u&&ASST_EMAILS.includes(String(u.email||'').toLowerCase());}catch(e){return false;}}
+function majBoutonAsst(){const b=document.getElementById('asst-btn');if(b)b.style.display=asstAutorise()?'flex':'none';}
+
+// Résumé des données envoyé à l'assistant (compact)
+function asstContexte(){
+  const auj=todayStr(),ctx={aujourdhui:auj,postes:{},comptes:[],dettes:[],poches:{actif:envOn()}};
+  Object.keys(CATS).forEach(c=>ctx.postes[c]=getAllPostes(c));
+  if(modules.comptes)ctx.comptes=comptes.map(c=>[c.id,c.nom,c.type,soldeCompte(c)]);
+  if(modules.dettes)ctx.dettes=dettes.map(d=>[d.id,d.sens,d.personne,d.montant,resteDette(d),d.date]);
+  ctx.colonnesDettes=['id','sens','personne','montant','reste','date'];
+  if(envOn()){const S=envStatsPeriode(),P=S.P,Pe=envPeriode();
+    ctx.poches.aRepartir=S.C.ar;ctx.poches.debutPeriode=S.d0;ctx.poches.finPeriode=Pe.fin||null;
+    ctx.poches.liste=[...P.fix.map(p=>[p,'Dépenses fixes']),...P.vari.map(p=>[p,'Dépenses variables']),...P.epa.map(p=>[p,'Epargne'])]
+      .map(([p,c])=>[p,c,S.R[p]?S.R[p].sol:0,envHabit(p),S.R[p]?S.R[p].dep:0]);}
+  // Totaux par mois (6 derniers) et par poste
+  const mois={},m0=addJ(auj,-185).slice(0,7);
+  txs.filter(t=>t.date&&t.date.slice(0,7)>=m0&&t.date<=auj).forEach(t=>{const m=t.date.slice(0,7),k=t.cat+' / '+t.poste;
+    (mois[m]=mois[m]||{})[k]=(mois[m][k]||0)+(t.amt||0);});
+  ctx.mois=mois;
+  ctx.colonnesTransactions=['id','date','categorie','poste','montant','note','compte'];
+  ctx.transactions=txs.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(b.ts||'').localeCompare(a.ts||'')).slice(0,120)
+    .map(t=>[t.id,t.date,t.cat,t.poste,t.amt,t.cmt||'',t.compte||null]);
+  return ctx;
+}
+
+function openAssistant(){
+  if(!asstAutorise()){toast("L'assistant n'est pas encore ouvert pour ce compte");return;}
+  if(document.getElementById('asst'))return;
+  const o=document.createElement('div');o.id='asst';
+  o.style.cssText='position:fixed;inset:0;z-index:3000;background:var(--bg);display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 0';
+  o.innerHTML=`<div style="display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--border)">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--blue)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>
+      <b style="flex:1;font-size:16px">Assistant FII'NAS</b>
+      <button onclick="closeAssistant()" aria-label="Fermer" style="border:none;background:none;color:var(--text2);font-size:24px;cursor:pointer;line-height:1">×</button></div>
+    <div id="asst-chat" style="flex:1;overflow-y:auto;padding:14px 14px 8px;display:flex;flex-direction:column;gap:10px">
+      <div id="asst-hint" style="font-size:13px;color:var(--text2);line-height:1.6;background:var(--surf2);border-radius:var(--rs);padding:12px 14px">
+        Dis-moi ce que tu as dépensé ou reçu, je prépare les opérations et tu valides. Exemples :<br>
+        « Hier taxi 3 500 par Wave, 35 de frais »<br>« J'ai reçu mon salaire, 350 000 sur la banque »<br>« Il me reste combien pour manger ? »</div>
+    </div>
+    <div style="padding:8px 12px max(12px,env(safe-area-inset-bottom));border-top:1px solid var(--border);display:flex;gap:8px;align-items:flex-end">
+      <textarea id="asst-in" rows="1" placeholder="Écris ou parle…" style="flex:1;resize:none;max-height:120px;border:1px solid var(--border2);border-radius:20px;padding:10px 14px;background:var(--surf);color:var(--text);font-size:15px;font-family:var(--font)" oninput="this.style.height='auto';this.style.height=Math.min(120,this.scrollHeight)+'px'" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();asstEnvoyer();}"></textarea>
+      <button id="asst-mic" onclick="asstMic()" aria-label="Dicter" style="width:42px;height:42px;border-radius:50%;border:none;background:var(--surf2);color:var(--text2);display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><line x1="12" y1="17" x2="12" y2="22"/></svg></button>
+      <button onclick="asstEnvoyer()" aria-label="Envoyer" style="width:42px;height:42px;border-radius:50%;border:none;background:var(--blue);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg></button>
+    </div>`;
+  document.body.appendChild(o);
+  setTimeout(()=>document.getElementById('asst-in')?.focus(),100);
+}
+function closeAssistant(){try{if(_asstRec)_asstRec.stop();}catch(e){}document.getElementById('asst')?.remove();renderCurrent();}
+function asstBulle(qui,html){
+  const c=document.getElementById('asst-chat');if(!c)return null;
+  const b=document.createElement('div');
+  b.style.cssText=qui==='me'?'align-self:flex-end;max-width:85%;background:var(--blue);color:#fff;border-radius:16px 16px 4px 16px;padding:9px 13px;font-size:14.5px;line-height:1.45;white-space:pre-wrap'
+    :'align-self:flex-start;max-width:92%;font-size:14.5px;line-height:1.5;color:'+(qui==='err'?'var(--red)':'var(--text)');
+  b.innerHTML=html;c.appendChild(b);c.scrollTop=c.scrollHeight;return b;
+}
+async function asstEnvoyer(){
+  const i=document.getElementById('asst-in');const txt=(i&&i.value||'').trim();if(!txt||asstBusy)return;
+  if(!navigator.onLine){asstBulle('err',"Pas de connexion : l'assistant a besoin du réseau.");return;}
+  document.getElementById('asst-hint')?.remove();
+  i.value='';i.style.height='auto';asstBulle('me',esc(txt));
+  asstBusy=true;const att=asstBulle('bot','<span style="color:var(--text3)">…</span>');
+  try{
+    const token=await window._fb.auth.currentUser.getIdToken();
+    const r=await fetch('/api/assistant',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},
+      body:JSON.stringify({message:txt,history:asstHist,context:asstContexte()})});
+    const out=await r.json().catch(()=>({error:'Réponse illisible du serveur'}));
+    att?.remove();
+    if(!r.ok||out.error){asstBulle('err',esc(out.error||('Erreur '+r.status)));return;}
+    asstHist.push({role:'user',text:txt},{role:'model',text:out.reponse||''});asstHist=asstHist.slice(-8);
+    if(out.reponse)asstBulle('bot',esc(out.reponse).replace(/\n/g,'<br>'));
+    (out.actions||[]).forEach(a=>asstFiche(a));
+  }catch(e){att?.remove();asstBulle('err',"L'assistant n'a pas pu répondre. Vérifie ta connexion et réessaie.");}
+  finally{asstBusy=false;}
+}
+
+// ── Dictée (Chrome Android / ordinateur)
+let _asstRec=null;
+function asstMic(){
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition,i=document.getElementById('asst-in'),b=document.getElementById('asst-mic');
+  if(!SR){asstBulle('err',"La dictée n'est pas disponible ici : utilise le micro de ton clavier.");i?.focus();return;}
+  if(_asstRec){_asstRec.stop();return;}
+  const r=new SR();r.lang='fr-FR';r.interimResults=true;r.continuous=false;const avant=i.value?i.value.trim()+' ':'';let dit=false;
+  r.onresult=e=>{let t='';for(const x of e.results)t+=x[0].transcript;i.value=avant+t;if(t.trim())dit=true;};
+  r.onend=()=>{_asstRec=null;if(b){b.style.background='var(--surf2)';b.style.color='var(--text2)';}if(dit&&i.value.trim())asstEnvoyer();};
+  r.onerror=e=>{if(e.error==='not-allowed')asstBulle('err',"Autorise le micro pour FII'NAS dans les réglages du navigateur.");};
+  try{r.start();_asstRec=r;if(b){b.style.background='var(--red)';b.style.color='#fff';}}catch(e){}
+}
+
+// ── Fiches : contrôle de ce que propose l'IA, puis enregistrement avec la logique de l'appli
+const ASST_CAT_DEP=['Dépenses fixes','Dépenses variables'];
+function asstPoste(nom,cats){
+  const n=String(nom||'').trim();if(!n)return null;
+  for(const c of cats){const p=getAllPostes(c).find(x=>x.toLowerCase()===n.toLowerCase());if(p)return{cat:c,poste:p};}
+  return{cat:cats[0],poste:n.charAt(0).toUpperCase()+n.slice(1),nouveau:true};
+}
+function asstCompte(v){if(!v||!modules.comptes)return null;const s=String(v).toLowerCase();
+  return comptes.find(c=>c.id===v)||comptes.find(c=>c.nom.toLowerCase()===s)||comptes.find(c=>c.type===s)||null;}
+function asstDate(d){return /^\d{4}-\d{2}-\d{2}$/.test(String(d||''))?d:todayStr();}
+function asstMontant(v){const n=Math.round(Number(v));return n>0?n:0;}
+// Normalise une action ; renvoie {a, titre, detail, montant, err, avert}
+function asstPrep(x){
+  const t=x.type,a={...x},r={a,err:'',avert:''};
+  a.montant=asstMontant(x.montant);a.date=asstDate(x.date);
+  const cpt=asstCompte(x.compte);a.compte=cpt?cpt.id:null;
+  const cptTxt=cpt?' · '+cpt.nom:'';
+  if(t==='depense'||t==='revenu'||t==='epargne'){
+    const cats=t==='revenu'?['Revenu']:t==='epargne'?['Epargne']:(ASST_CAT_DEP.includes(x.categorie)?[x.categorie,...ASST_CAT_DEP.filter(c=>c!==x.categorie)]:ASST_CAT_DEP);
+    const P=asstPoste(x.poste,cats);if(!P){r.err='Poste manquant';return r;}
+    a.cat=P.cat;a.poste=P.poste;a.nouveau=!!P.nouveau;a.note=String(x.note||'').slice(0,120);
+    a.frais=t!=='revenu'&&cpt&&CPT_MOBILE.includes(cpt.type)?asstMontant(x.frais):0;
+    r.titre=(t==='revenu'?'Entrée':t==='epargne'?'Épargne':'Dépense')+' · '+nomP(a.poste);r.montant=a.montant;
+    r.detail=quandFr(a.date)+cptTxt+(a.frais?' · + '+fmt(a.frais)+' F de frais':'')+(a.note?' · '+esc(a.note):'')
+      +(envOn()&&t!=='revenu'?' · pris dans la poche '+esc(nomP(a.poste)):'')+(a.nouveau?'<br><span style="color:var(--amber)">Nouveau poste, il sera créé</span>':'');
+    if(modules.comptes&&comptes.length&&!cpt)r.avert='Compte non précisé : enregistrée sans compte.';
+    if(!a.montant)r.err='Montant manquant';
+    return r;
+  }
+  if(t==='repartir'){
+    if(!envOn()){r.err='Les poches ne sont pas activées';return r;}
+    const C=envCalc(),P=C.P,tous=[...P.fix,...P.vari,...P.epa];
+    a.lignes=(x.lignes||[]).map(l=>({poste:tous.find(p=>p.toLowerCase()===String(l.poste||'').toLowerCase()),montant:asstMontant(l.montant)})).filter(l=>l.poste&&l.montant);
+    const tot=a.lignes.reduce((s,l)=>s+l.montant,0);
+    r.titre='Répartir';r.montant=tot;r.detail=a.lignes.map(l=>esc(nomP(l.poste))+' '+fmt(l.montant)+' F').join(' · ');
+    if(!a.lignes.length)r.err='Aucune poche reconnue';
+    else if(tot>C.ar)r.avert='Plus que « À répartir » ('+fmtSigne(C.ar)+').';
+    return r;
+  }
+  if(t==='deplacer'){
+    if(!envOn()){r.err='Les poches ne sont pas activées';return r;}
+    const C=envCalc(),P=C.P,tous=[...P.fix,...P.vari,...P.epa],trouve=v=>/r[ée]partir/i.test(String(v||''))?ENV_AR:tous.find(p=>p.toLowerCase()===String(v||'').toLowerCase());
+    a.de=trouve(x.de);a.vers=trouve(x.vers);
+    const nm=p=>p===ENV_AR?'À répartir':nomP(p);
+    r.titre='Déplacer';r.montant=a.montant;r.detail=a.de&&a.vers?esc(nm(a.de))+' → '+esc(nm(a.vers)):'';
+    if(!a.de||!a.vers||a.de===a.vers)r.err='Poches non reconnues';
+    else{const s=a.de===ENV_AR?C.ar:(C.sol[a.de]||0);if(a.montant>s)r.avert=nm(a.de)+' n\'a que '+fmtSigne(s)+'.';}
+    if(!a.montant)r.err='Montant manquant';
+    return r;
+  }
+  if(t==='virement'){
+    const de=asstCompte(x.de),vers=asstCompte(x.vers);a.de=de&&de.id;a.vers=vers&&vers.id;a.frais=asstMontant(x.frais);
+    r.titre='Virement';r.montant=a.montant;r.detail=de&&vers?esc(de.nom)+' → '+esc(vers.nom)+(a.frais?' · '+fmt(a.frais)+' F de frais'+(envOn()?' (pris dans À répartir)':''):''):'';
+    if(!de||!vers||de.id===vers.id)r.err='Comptes non reconnus';
+    if(!a.montant)r.err='Montant manquant';
+    return r;
+  }
+  if(t==='dette'){
+    a.sens=x.sens==='emprunt'?'emprunt':'pret';a.personne=String(x.personne||'').trim().slice(0,40);a.echeance=/^\d{4}-\d{2}-\d{2}$/.test(String(x.echeance||''))?x.echeance:'';
+    r.titre=(a.sens==='pret'?'Prêt à ':'Emprunt auprès de ')+esc(a.personne);r.montant=a.montant;
+    r.detail=quandFr(a.date)+cptTxt+(a.echeance?' · à rembourser le '+jFr(a.echeance):'');
+    if(!a.personne)r.err='Personne manquante';if(!a.montant)r.err='Montant manquant';
+    if(!modules.dettes)r.avert='Le module Dettes et prêts sera activé.';
+    return r;
+  }
+  if(t==='remboursement'){
+    const d=dettes.find(z=>z.id===x.detteId);a.detteId=d&&d.id;
+    r.titre='Remboursement'+(d?(d.sens==='pret'?' · '+esc(d.personne)+' te rembourse':' · tu rembourses '+esc(d.personne)):'');r.montant=a.montant;
+    if(!d){r.err='Dette introuvable';return r;}
+    const reste=resteDette(d);r.detail=quandFr(a.date)+cptTxt+' · reste '+fmt(Math.max(0,reste-a.montant))+' F après';
+    if(a.montant>reste)r.err='Plus que ce qui reste dû ('+fmt(reste)+' F)';if(!a.montant)r.err='Montant manquant';
+    return r;
+  }
+  if(t==='modif_tx'||t==='suppr_tx'){
+    const tx=txs.find(z=>z.id===x.txId);a.tx=tx;
+    if(!tx){r.err='Transaction introuvable';r.titre=t==='suppr_tx'?'Supprimer':'Modifier';return r;}
+    const av=esc(nomP(tx.poste))+' '+fmt(tx.amt)+' F · '+quandFr(tx.date)+(tx.cmt?' · '+esc(tx.cmt):'');
+    if(t==='suppr_tx'){r.titre='Supprimer';r.montant=tx.amt;r.detail=av;r.danger=true;return r;}
+    const ch={};
+    if(x.montant!=null&&asstMontant(x.montant))ch.amt=asstMontant(x.montant);
+    if(x.date&&/^\d{4}-\d{2}-\d{2}$/.test(x.date))ch.date=x.date;
+    if(x.note!=null)ch.cmt=String(x.note).slice(0,120);
+    if(x.poste){const P=asstPoste(x.poste,x.categorie?[x.categorie]:[tx.cat,...Object.keys(CATS).filter(c=>c!==tx.cat)]);if(P&&!P.nouveau){ch.poste=P.poste;ch.cat=P.cat;}}
+    if(x.compte!==undefined){const c=asstCompte(x.compte);if(c)ch.compte=c.id;}
+    a.ch=ch;r.titre='Modifier';r.montant=ch.amt||tx.amt;
+    r.detail=av+'<br>→ '+Object.entries(ch).map(([k,v])=>({amt:'montant ',date:'date ',cmt:'note ',poste:'poste ',cat:'',compte:'compte '}[k])+esc(k==='amt'?fmt(v)+' F':k==='date'?jFr(v):k==='compte'?nomCpt(v):k==='cat'?'':v)).filter(s=>s.trim()).join(' · ');
+    if(!Object.keys(ch).length)r.err='Rien à changer';
+    return r;
+  }
+  r.err='Action inconnue';r.titre=esc(t||'?');return r;
+}
+function asstFiche(x){
+  const r=asstPrep(x),c=document.getElementById('asst-chat');if(!c)return;
+  const f=document.createElement('div');
+  f.style.cssText='align-self:stretch;border:1px solid '+(r.err?'var(--red)':'var(--border2)')+';border-radius:var(--rs);padding:10px 12px;background:var(--surf)';
+  f.innerHTML=`<div style="display:flex;justify-content:space-between;gap:10px;font-size:14px"><b>${r.titre||''}</b><b>${r.montant?fmt(r.montant)+' F':''}</b></div>
+    <div style="font-size:12px;color:var(--text2);margin-top:3px;line-height:1.5">${r.detail||''}</div>
+    ${r.avert?`<div style="font-size:12px;color:var(--amber);margin-top:4px">${esc(r.avert)}</div>`:''}
+    ${r.err?`<div style="font-size:12px;color:var(--red);margin-top:4px">${esc(r.err)} : précise-le à l'assistant.</div>`:
+    `<div class="af-act" style="display:flex;gap:8px;margin-top:9px">
+      <button class="af-ok" style="padding:7px 14px;border-radius:var(--rs);border:none;background:${r.danger?'var(--red)':'var(--blue)'};color:#fff;font-weight:600;font-size:13px;cursor:pointer;font-family:var(--font)">${r.danger?'Supprimer':'Valider'}</button>
+      <button class="af-no" style="padding:7px 12px;border-radius:var(--rs);border:none;background:none;color:var(--text2);font-size:13px;cursor:pointer;font-family:var(--font)">Ignorer</button></div>`}`;
+  c.appendChild(f);c.scrollTop=c.scrollHeight;
+  if(r.err)return;
+  const zone=f.querySelector('.af-act');
+  f.querySelector('.af-no').onclick=()=>{zone.innerHTML='<span style="font-size:12px;color:var(--text3)">Ignorée</span>';};
+  f.querySelector('.af-ok').onclick=async()=>{
+    zone.innerHTML='<span style="font-size:12px;color:var(--text3)">Enregistrement…</span>';
+    try{await asstExec(r.a);zone.innerHTML='<span style="font-size:12px;color:var(--green);font-weight:600">✓ Enregistrée</span>';renderCurrent();}
+    catch(e){zone.innerHTML=`<span style="font-size:12px;color:var(--red)">Non enregistrée : ${esc(e.message||String(e))}</span>`;}
+  };
+}
+async function asstExec(a){
+  const{db,collection,addDoc,doc,setDoc,deleteDoc}=window._fb,ts=new Date().toISOString(),base=dataPath();
+  const assurePoste=async(cat,p)=>{if(!getAllPostes(cat).includes(p)){(CATS[cat]=CATS[cat]||[]).push(p);await saveSettings();}};
+  if(a.type==='depense'||a.type==='revenu'||a.type==='epargne'){
+    await assurePoste(a.cat,a.poste);
+    const t={amt:a.montant,date:a.date,cat:a.cat,poste:a.poste,cmt:a.note||'',ts,createdBy:userName,createdById:uid};if(a.compte)t.compte=a.compte;
+    const ref=await addDoc(collection(db,base+'/transactions'),t);
+    if(a.frais>0){await assurePocheFrais();
+      await addDoc(collection(db,base+'/transactions'),{amt:a.frais,date:a.date,cat:'Dépenses variables',poste:'Frais',cmt:'Frais '+nomCpt(a.compte)+' · '+(a.note||a.poste),compte:a.compte,frais:'pay',fraisDe:refId(ref),fraisPoste:a.poste,ts,createdBy:userName,createdById:uid});}
+    return;
+  }
+  if(a.type==='repartir'){const g=envNouvId(),d=todayStr();a.lignes.forEach(l=>env.mv.push({id:envNouvId(),g,d,de:ENV_AR,vers:l.poste,amt:l.montant,t:'rep'}));await envSave();return;}
+  if(a.type==='deplacer'){env.mv.push({id:envNouvId(),d:todayStr(),de:a.de,vers:a.vers,amt:a.montant,t:'dep'});await envSave();return;}
+  if(a.type==='virement'){
+    const pispi=estPiSpi(comptes.find(c=>c.id===a.de),comptes.find(c=>c.id===a.vers));
+    await addDoc(collection(db,base+'/mouvements'),{type:'virement',de:a.de,vers:a.vers,amt:a.montant,date:todayStr(),ts,pispi});
+    if(a.frais>0){await assurePocheFrais();
+      await addDoc(collection(db,base+'/transactions'),{amt:a.frais,date:todayStr(),cat:'Dépenses variables',poste:'Frais',cmt:'Frais de virement '+nomCpt(a.de)+' → '+nomCpt(a.vers),compte:a.de,frais:'vir',ts,createdBy:userName,createdById:uid});}
+    return;
+  }
+  if(a.type==='dette'){
+    if(!modules.dettes)modules.dettes=true;
+    dettes.push({id:'d'+Date.now().toString(36),sens:a.sens,personne:a.personne,tel:'',montant:a.montant,date:a.date,echeance:a.echeance||'',compte:a.compte||null,credit:false});
+    await saveSettings();return;
+  }
+  if(a.type==='remboursement'){await addDoc(collection(db,base+'/mouvements'),{type:'remb',dette:a.detteId,amt:a.montant,date:a.date,ts,compte:a.compte||null});return;}
+  if(a.type==='modif_tx'){
+    await setDoc(doc(db,base+'/transactions/'+a.tx.id),{...a.ch,updatedAt:ts},{merge:true});
+    const fl=txs.find(t=>t.frais==='pay'&&t.fraisDe===a.tx.id);
+    if(fl&&(a.ch.poste||a.ch.date||a.ch.compte)){const m={};if(a.ch.poste)m.fraisPoste=a.ch.poste;if(a.ch.date)m.date=a.ch.date;if(a.ch.compte)m.compte=a.ch.compte;await setDoc(doc(db,base+'/transactions/'+fl.id),m,{merge:true});}
+    return;
+  }
+  if(a.type==='suppr_tx'){
+    await deleteDoc(doc(db,base+'/transactions/'+a.tx.id));
+    const fl=txs.find(t=>t.frais==='pay'&&t.fraisDe===a.tx.id);if(fl)await deleteDoc(doc(db,base+'/transactions/'+fl.id));
+    return;
+  }
+  throw new Error('action inconnue');
+}
+
 // Clavier : Entrée ou Espace sur une ligne cliquable (role="button") fait comme un toucher
 document.addEventListener('keydown',e=>{const t=e.target;if((e.key==='Enter'||e.key===' ')&&t&&t.getAttribute&&t.getAttribute('role')==='button'&&t.tagName!=='BUTTON'){e.preventDefault();t.click();}});
 function lockVue(v){const b=document.getElementById('lk-bio'),p=document.getElementById('lk-pin');if(!b||!p)return;b.style.display=v==='bio'?'flex':'none';p.style.display=v==='bio'?'none':'flex';}

@@ -28,6 +28,17 @@
   ],
   "shortcuts": [
     {
+      "name": "Assistant",
+      "short_name": "Assistant",
+      "url": "/?action=assistant",
+      "icons": [
+        {
+          "src": "/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
       "name": "Ajouter une dépense",
       "short_name": "Dépense",
       "url": "/?action=depense",
