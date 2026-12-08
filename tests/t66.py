@@ -26,7 +26,7 @@ try:
     sy=E("asstContexte().syntheses")
     chk('synthèses : mois complet de novembre',(sy['moisComplets'][0]['du'],sy['moisComplets'][0]['totalDepenses'],sy['moyenneMensuelle']['surNbMois']),('2026-11-01',7000,1))
     chk('synthèse du mois en cours',(sy['moisCourant']['entrees'],sy['moisCourant']['totalDepenses'],sy['moisCourant']['resteApresDepensesEtEpargne']),(80000,12199,80000-12199))
-    chk('détail complet transmis à l\'assistant pour la suite','Détail par poste : Alimentation' in E("JSON.stringify(asstHist)"),True)
+    chk('détail complet transmis à l\'assistant pour la suite','Détail par poste : Transport 9999 F ; Alimentation 6500 F' in E("JSON.stringify(asstHist)"),True)
     chk('pas de bouton Valider',pg.locator('#asst-chat .af-ok').count(),0)
     print('errors',errs)
     print('RÉSULTAT',sum(ok),'/',len(ok))
