@@ -1745,7 +1745,7 @@ async function effacerBudgets(){
 // ═══════════════ MISES À JOUR ═══════════════
 // APP_VERSION est comparée à /version.json. Une version plus récente en ligne → bandeau « Mettre à jour ».
 // APP_NOTES : nouveautés de cette version, montrées une fois après la mise à jour (vide = correction discrète).
-const APP_VERSION='101';
+const APP_VERSION='102';
 const APP_NOTES=[]; // version 39 : correction foyers // version 36 : corrections de l'audit // version 31 : correction discrète // version 29 : petite amélioration, pas de fenêtre « Quoi de neuf »
 let majDispo=null,majPlusTard=false;
 async function verifMaj(){
@@ -6772,6 +6772,11 @@ function asstContexte(){
         return[p,c,R.sol,h,R.recu,R.dep,h>0&&R.dep>h?R.dep-h:0,jours&&R.sol>0&&c==='Dépenses variables'?Math.floor(R.sol/jours):null];});
     ctx.totaux.totalPoches=Object.values(S.C.sol).reduce((x,v)=>x+v,0);
     ctx.totaux.pochesDansLeRouge=ctx.poches.liste.filter(l=>l[2]<0).map(l=>[l[0],l[2]]);
+    // Dépassement = dépensé sur la période − montant prévu (fiche de la poche), seulement pour les poches qui ont un prévu
+    const dep=ctx.poches.liste.filter(l=>l[6]>0);
+    ctx.totaux.depassements=dep.map(l=>[l[0],l[3],l[5],l[6]]);ctx.totaux.colonnesDepassements=['poste','prevu','depense','depassement'];
+    ctx.totaux.totalDepassements=dep.reduce((x,l)=>x+l[6],0);
+    ctx.totaux.pochesSansPrevu=ctx.poches.liste.filter(l=>!(l[3]>0)&&l[1]!=='Epargne').map(l=>l[0]);
     ctx.totaux.aRepartir=S.C.ar;}
   // Totaux par mois (6 derniers) et par poste
   const mois={},m0=addJ(auj,-185).slice(0,7);

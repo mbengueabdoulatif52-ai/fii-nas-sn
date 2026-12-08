@@ -1,4 +1,4 @@
-const CACHE = 'fiinas-sn-v101';
+const CACHE = 'fiinas-sn-v102';
 const ASSETS = ['/', '/index.html', '/manifest.json', '/icon-192.png', '/icon-512.png', '/apple-touch-icon.png'];
 // Librairies versionnées (ne changent jamais) : gardées en cache pour l'usage hors ligne
 const LIBS = [

@@ -4,7 +4,7 @@ from stub import page
 from playwright.sync_api import sync_playwright
 srv=subprocess.Popen(['python3','-m','http.server','8771'],cwd=os.path.join(os.path.dirname(os.path.abspath(__file__)),'..'),stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL);time.sleep(1)
 V='Dépenses variables'
-env={'actif':True,'t0':1,'depart':'2026-11-26','ids0':[],'ar0':360000,'initial':{},'habit':{},'mv':[]}
+env={'actif':True,'t0':1,'depart':'2026-11-26','ids0':[],'ar0':360000,'initial':{},'habit':{'Alimentation':1500},'mv':[]}
 st={'users/u1/data/settings':{'cats':{'Revenu':['Salaire'],V:['Alimentation','Transport'],'Dépenses fixes':['Loyer'],'Epargne':['Tabaski']},'budget':{},'custom':{},'modules':{'comptes':True,'dettes':True},
   'comptes':[{'id':'w','nom':'Wave','type':'wave','solde0':300000,'date0':'2026-11-26'},{'id':'o','nom':'Orange Money','type':'om','solde0':50000,'date0':'2026-11-26'},{'id':'e','nom':'Espèces','type':'especes','solde0':10000,'date0':'2026-11-26'}],
   'dettes':[{'id':'dmoussa1','sens':'pret','personne':'Moussa','montant':15000,'date':'2026-11-12','compte':None}],'env':env},
@@ -41,6 +41,7 @@ try:
     ctx=recu['body']['context']
     chk('envoyé : jeton, message, données',(recu['auth'],recu['body']['message'],ctx['poches']['aRepartir'],len(ctx['comptes']),ctx['transactions'][0][0]),('Bearer jeton','plein de choses',360000,3,'x2'))
     chk('totaux calculés par l\'appli',(ctx['totaux']['totalComptes'],ctx['totaux']['aRepartir'],ctx['poches']['colonnes'][6]),(357500,360000,'depassementDuPrevu'))
+    chk('dépassements calculés (prévu 1 500, dépensé 2 000)',(ctx['totaux']['depassements'],ctx['totaux']['totalDepassements'],'Transport' in ctx['totaux']['pochesSansPrevu']),([['Alimentation',1500,2000,500]],500,True))
     fiches=pg.locator('#asst-chat .af-ok');chk('9 fiches valides, 2 refusées',(fiches.count(),pg.locator('#asst-chat >> text=précise-le').count()),(9,2))
     t=pg.inner_text('#asst-chat')
     chk('fiche frais + nouveau poste',('+ 35 F de frais' in t,'Nouveau poste, il sera créé' in t),(True,True))
