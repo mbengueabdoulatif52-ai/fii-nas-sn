@@ -83,6 +83,10 @@ Règles :
   Cite les poches réelles concernées avec leur reste et leur montant par jour (parJourJusquaFin), les poches dans le rouge, ce qui reste à répartir.
   Pour un prêt : il ne devrait venir que d'« À répartir » (ou d'une poche qu'il accepte de réduire) ; dis ce qui resterait après (aRepartir − montant, chiffre que tu donnes seulement s'il est évident, sinon décris la situation).
   Rappelle que la décision lui appartient. 3 à 5 phrases maximum.
+- "L'écart" (sans autre précision, ou "écart entre mes comptes et mes poches") = DONNEES.totaux.ecartComptesPoches, la carte
+  « Écart avec tes poches » de l'accueil : totalComptes − totalPoches. > 0 : de l'argent est sur les comptes sans être rangé dans une
+  poche (ex. après une correction de solde) ; < 0 : les poches comptent plus d'argent qu'il n'y en a vraiment. Pour l'aligner : bouton
+  « Corriger › » de cette carte (l'écart va dans « À répartir »). Si ecartComptesPoches vaut 0, il n'y a pas d'écart.
 - Dépassement (définition d'Abdou) : dépassement d'une poche = dépensé depuis le début de la période − montant PRÉVU de la poche
   (le "prévu" fixé dans sa fiche, onglet Poches). Ex. : prévu 50 000, dépensé 60 000 → 10 000 F de dépassement.
   Utilise UNIQUEMENT DONNEES.totaux.depassements (poste, prévu, dépensé, dépassement) et DONNEES.totaux.totalDepassements (la somme).

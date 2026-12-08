@@ -1748,7 +1748,7 @@ async function effacerBudgets(){
 // ═══════════════ MISES À JOUR ═══════════════
 // APP_VERSION est comparée à /version.json. Une version plus récente en ligne → bandeau « Mettre à jour ».
 // APP_NOTES : nouveautés de cette version, montrées une fois après la mise à jour (vide = correction discrète).
-const APP_VERSION='111';
+const APP_VERSION='112';
 const APP_NOTES=[]; // version 39 : correction foyers // version 36 : corrections de l'audit // version 31 : correction discrète // version 29 : petite amélioration, pas de fenêtre « Quoi de neuf »
 let majDispo=null,majPlusTard=false;
 async function verifMaj(){
@@ -6780,7 +6780,9 @@ function asstContexte(){
     ctx.totaux.depassements=dep.map(l=>[l[0],l[3],l[5],l[6]]);ctx.totaux.colonnesDepassements=['poste','prevu','depense','depassement'];
     ctx.totaux.totalDepassements=dep.reduce((x,l)=>x+l[6],0);
     ctx.totaux.pochesSansPrevu=ctx.poches.liste.filter(l=>!(l[3]>0)&&l[1]!=='Epargne').map(l=>l[0]);
-    ctx.totaux.aRepartir=S.C.ar;}
+    ctx.totaux.aRepartir=S.C.ar;
+    // Écart comptes / poches (la carte « Écart avec tes poches » de l'accueil) : > 0 = argent sur les comptes rangé nulle part
+    if(modules.comptes&&comptes.length)ctx.totaux.ecartComptesPoches=envEcart();}
   // Totaux par mois (6 derniers) et par poste
   const mois={},m0=addJ(auj,-185).slice(0,7);
   txs.filter(t=>t.date&&t.date.slice(0,7)>=m0&&t.date<=auj).forEach(t=>{const m=t.date.slice(0,7),k=t.cat+' / '+t.poste;
