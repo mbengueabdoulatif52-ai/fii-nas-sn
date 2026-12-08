@@ -124,6 +124,9 @@ body{font-family:var(--font);color:var(--text);max-width:480px;width:100%;margin
 .ed-qa button{flex:1;background:var(--surf);border:0.5px solid var(--border);border-radius:var(--r);padding:11px 4px 10px;color:var(--text);font-size:12.5px;font-family:var(--font);cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:5px}
 .ed-ln{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--border);font-size:13px;color:var(--text)}
 .ed-ln:last-child{border-bottom:none}
+.asst-pts{display:inline-flex;gap:4px}.asst-pts i{width:7px;height:7px;border-radius:50%;background:var(--blue);animation:asstP 1.2s infinite ease-in-out}
+.asst-pts i:nth-child(2){animation-delay:.15s}.asst-pts i:nth-child(3){animation-delay:.3s}
+@keyframes asstP{0%,80%,100%{opacity:.25;transform:translateY(0)}40%{opacity:1;transform:translateY(-3px)}}
 .ed-ln:focus-visible,.txi:focus-visible{outline:2px solid var(--blue);outline-offset:2px;border-radius:8px}
 .ed-ln .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ed-ln b{white-space:nowrap;font-weight:600}
@@ -1745,7 +1748,7 @@ async function effacerBudgets(){
 // ═══════════════ MISES À JOUR ═══════════════
 // APP_VERSION est comparée à /version.json. Une version plus récente en ligne → bandeau « Mettre à jour ».
 // APP_NOTES : nouveautés de cette version, montrées une fois après la mise à jour (vide = correction discrète).
-const APP_VERSION='106';
+const APP_VERSION='107';
 const APP_NOTES=[]; // version 39 : correction foyers // version 36 : corrections de l'audit // version 31 : correction discrète // version 29 : petite amélioration, pas de fenêtre « Quoi de neuf »
 let majDispo=null,majPlusTard=false;
 async function verifMaj(){
@@ -6841,7 +6844,11 @@ async function asstEnvoyer(){
   if(!navigator.onLine){asstBulle('err',"Pas de connexion : l'assistant a besoin du réseau.");return;}
   document.getElementById('asst-hint')?.remove();
   i.value='';i.style.height='auto';asstBulle('me',esc(txt));
-  asstBusy=true;const att=asstBulle('bot','<span style="color:var(--text3)">…</span>');
+  asstBusy=true;
+  // Attente visible : points animés + texte qui évolue, pour ne pas croire à un blocage
+  const att=asstBulle('bot',`<span style="display:inline-flex;align-items:center;gap:8px;color:var(--text2);font-size:13.5px"><span class="asst-pts"><i></i><i></i><i></i></span><span class="asst-msg">Je réfléchis…</span></span>`);
+  const etapes=[[5000,'Je regarde tes chiffres…'],[12000,'Encore un instant…'],[25000,'Gemini met du temps à répondre, je patiente…']];
+  const minut=etapes.map(([t,m])=>setTimeout(()=>{const z=att&&att.querySelector('.asst-msg');if(z)z.textContent=m;},t));
   try{
     const token=await window._fb.auth.currentUser.getIdToken(),corps=JSON.stringify({message:txt,history:asstHist,context:asstContexte()});
     let r,out;
@@ -6850,7 +6857,7 @@ async function asstEnvoyer(){
       r=await fetch('/api/assistant',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},body:corps});
       out=await r.json().catch(()=>({error:'Réponse illisible du serveur'}));
       if(r.status!==503||essai===2)break;
-      if(att)att.innerHTML=`<span style="color:var(--text3)">Gemini est très demandé en ce moment, je réessaie (${essai+2}/3)…</span>`;
+      {const z=att&&att.querySelector('.asst-msg');if(z)z.textContent=`Gemini est très demandé en ce moment, je réessaie (${essai+2}/3)…`;}
       await new Promise(z=>setTimeout(z,essai?10000:5000));
     }
     att?.remove();
@@ -6860,7 +6867,7 @@ async function asstEnvoyer(){
     if(out.reponse)asstBulle('bot',esc(out.reponse).replace(/\n/g,'<br>'));
     (out.actions||[]).forEach(a=>{if(a&&a.type==='total')asstTotal(a);else if(a&&a.type==='simulation')asstSimulation(a);else asstFiche(a);});
   }catch(e){att?.remove();asstBulle('err',"L'assistant n'a pas pu répondre. Vérifie ta connexion et réessaie.");}
-  finally{asstBusy=false;}
+  finally{asstBusy=false;minut.forEach(clearTimeout);}
 }
 
 // Total sur une période, calculé ici (l'IA ne fait que choisir les dates et le genre d'opérations)
