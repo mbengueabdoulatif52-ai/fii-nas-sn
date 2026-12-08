@@ -32,7 +32,7 @@ try:
     # historique trop court : la paie du 10 déc. n'a pas encore eu lieu… on recule la date de suivi
     E("txs.forEach(t=>{t.date='2026-11-12'});")
     pg.fill('#asst-in','encore');pg.keyboard.press('Enter');pg.wait_for_timeout(700)
-    chk('sans période complète : message honnête','il me faut au moins une période complète' in pg.inner_text('#asst-chat'),True)
+    t2=pg.inner_text('#asst-chat');chk('sans période complète : message honnête, sans l\'annonce de l\'IA',('il me faut au moins une période complète' in t2,t2.count('Voici une proposition')),(True,1))
     print('errors',errs)
     print('RÉSULTAT',sum(ok),'/',len(ok))
 finally: srv.terminate()
