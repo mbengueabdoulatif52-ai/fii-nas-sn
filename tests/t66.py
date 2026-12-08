@@ -16,12 +16,16 @@ try:
     pg,errs=page(b,json.dumps(st),now=dt.datetime(2026,12,8,9))
     E=lambda js:pg.evaluate(js)
     E("window._fb.auth.currentUser={uid:'u1',email:'mbenguearchibuilding@gmail.com',getIdToken:async()=>'j'};renderCurrent()")
-    acts=[{'type':'total','du':'2026-11-30','au':'2026-12-06','sens':'depenses','postes':[]},{'type':'total','du':'2026-11-30','au':'2026-12-08','sens':'entrees'}]
+    acts=[{'type':'total','du':'2026-11-29','au':'2026-12-08','sens':'depenses','categorie':'Dépenses variables','postes':[]},{'type':'total','du':'2026-11-30','au':'2026-12-06','sens':'depenses','postes':[]},{'type':'total','du':'2026-11-30','au':'2026-12-08','sens':'entrees'}]
     pg.route('**/api/assistant',lambda r:r.fulfill(status=200,content_type='application/json',body=json.dumps({'reponse':'Voici :','actions':acts})))
     pg.click('#asst-btn');pg.fill('#asst-in','x');pg.keyboard.press('Enter');pg.wait_for_timeout(700)
     t=pg.inner_text('#asst-chat').replace(' ',' ')
     chk('dépenses 30 nov.–6 déc. = 4 200 F, 3 opérations, frais nommés',('Dépenses\n4 200 F' in t,'3 opérations' in t,'Frais de transaction' in t),(True,True,True))
     chk('entrées = 80 000 F',('Entrées\n80 000 F' in t),True)
+    chk('total par catégorie : titre « Dépenses courantes »','Dépenses courantes\n19 199 F' in t,True)
+    sy=E("asstContexte().syntheses")
+    chk('synthèses : mois complet de novembre',(sy['moisComplets'][0]['du'],sy['moisComplets'][0]['totalDepenses'],sy['moyenneMensuelle']['surNbMois']),('2026-11-01',7000,1))
+    chk('synthèse du mois en cours',(sy['moisCourant']['entrees'],sy['moisCourant']['totalDepenses'],sy['moisCourant']['resteApresDepensesEtEpargne']),(80000,12199,80000-12199))
     chk('pas de bouton Valider',pg.locator('#asst-chat .af-ok').count(),0)
     print('errors',errs)
     print('RÉSULTAT',sum(ok),'/',len(ok))

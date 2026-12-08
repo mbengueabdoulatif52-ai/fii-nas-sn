@@ -1745,7 +1745,7 @@ async function effacerBudgets(){
 // ═══════════════ MISES À JOUR ═══════════════
 // APP_VERSION est comparée à /version.json. Une version plus récente en ligne → bandeau « Mettre à jour ».
 // APP_NOTES : nouveautés de cette version, montrées une fois après la mise à jour (vide = correction discrète).
-const APP_VERSION='102';
+const APP_VERSION='103';
 const APP_NOTES=[]; // version 39 : correction foyers // version 36 : corrections de l'audit // version 31 : correction discrète // version 29 : petite amélioration, pas de fenêtre « Quoi de neuf »
 let majDispo=null,majPlusTard=false;
 async function verifMaj(){
@@ -6783,6 +6783,21 @@ function asstContexte(){
   txs.filter(t=>t.date&&t.date.slice(0,7)>=m0&&t.date<=auj).forEach(t=>{const m=t.date.slice(0,7),k=t.cat+' / '+t.poste;
     (mois[m]=mois[m]||{})[k]=(mois[m][k]||0)+(t.amt||0);});
   ctx.mois=mois;
+  // Synthèses calculées ici (l'IA ne fait pas de soustractions) : entrées, dépenses fixes, courantes, épargne, reste
+  const synth=(du,au)=>{const L=txs.filter(t=>t.date>=du&&t.date<=au),som=c=>L.filter(t=>t.cat===c).reduce((a,t)=>a+(t.amt||0),0);
+    const r=som('Revenu'),f=som('Dépenses fixes'),v=som('Dépenses variables'),e=som('Epargne');
+    return{du,au,entrees:r,depensesFixes:f,depensesCourantes:v,totalDepenses:f+v,epargne:e,resteApresDepensesEtEpargne:r-f-v-e};};
+  ctx.syntheses={};
+  if(envOn())ctx.syntheses.periodeEnCours=synth(envStatsPeriode().d0,auj);
+  ctx.syntheses.moisCourant=synth(auj.slice(0,8)+'01',auj);
+  const moisComplets=[];for(let k=1;k<=3;k++){const d=new Date(+auj.slice(0,4),+auj.slice(5,7)-1-k,1),m=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');
+    const fin=new Date(d.getFullYear(),d.getMonth()+1,0).getDate();const S=synth(m+'-01',m+'-'+String(fin).padStart(2,'0'));
+    if(S.entrees||S.totalDepenses)moisComplets.push(S);}
+  ctx.syntheses.moisComplets=moisComplets;
+  if(moisComplets.length){const n=moisComplets.length,moy=k=>Math.round(moisComplets.reduce((a,S)=>a+S[k],0)/n);
+    ctx.syntheses.moyenneMensuelle={surNbMois:n,entrees:moy('entrees'),depensesFixes:moy('depensesFixes'),depensesCourantes:moy('depensesCourantes'),epargne:moy('epargne'),resteApresDepensesEtEpargne:moy('resteApresDepensesEtEpargne')};
+    const parPoste={};moisComplets.forEach(S=>txs.filter(t=>t.date>=S.du&&t.date<=S.au&&ASST_CAT_DEP.includes(t.cat)).forEach(t=>{const k=t.cat+' / '+t.poste;parPoste[k]=(parPoste[k]||0)+(t.amt||0);}));
+    ctx.syntheses.moyenneMensuelleParPoste=Object.fromEntries(Object.entries(parPoste).map(([k,v])=>[k,Math.round(v/n)]).sort((a,b)=>b[1]-a[1]));}
   ctx.colonnesTransactions=['id','date','categorie','poste','montant','note','compte'];
   ctx.transactions=txs.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(b.ts||'').localeCompare(a.ts||'')).slice(0,120)
     .map(t=>[t.id,t.date,t.cat,t.poste,t.amt,t.cmt||'',t.compte||null]);
@@ -6846,12 +6861,14 @@ function asstTotal(x){
   const ok=d=>/^\d{4}-\d{2}-\d{2}$/.test(String(d||''));
   const au=ok(x.au)?x.au:todayStr(),du=ok(x.du)?x.du:au;
   const sens=['entrees','epargne'].includes(x.sens)?x.sens:'depenses';
-  const cats=sens==='entrees'?['Revenu']:sens==='epargne'?['Epargne']:['Dépenses fixes','Dépenses variables'];
+  const cats=sens==='entrees'?['Revenu']:sens==='epargne'?['Epargne']:(['Dépenses fixes','Dépenses variables'].includes(x.categorie)?[x.categorie]:['Dépenses fixes','Dépenses variables']);
   const filtre=Array.isArray(x.postes)&&x.postes.length?x.postes.map(p=>String(p).toLowerCase()):null;
   const L=txs.filter(t=>t.date>=du&&t.date<=au&&cats.includes(t.cat)&&(!filtre||filtre.includes(String(t.poste).toLowerCase())||(filtre.includes('frais de transaction')&&t.poste==='Frais')));
   const tot=L.reduce((a,t)=>a+(t.amt||0),0),par={};L.forEach(t=>par[t.poste]=(par[t.poste]||0)+(t.amt||0));
   const lignes=Object.entries(par).sort((a,b)=>b[1]-a[1]);
-  const titre={depenses:'Dépenses',entrees:'Entrées',epargne:'Épargne'}[sens]+(filtre?' · '+esc(lignes.map(l=>nomP(l[0])).join(', ')||x.postes.join(', ')):'');
+  const nomsF=lignes.map(l=>nomP(l[0]));
+  const titre=(sens==='depenses'&&cats.length===1?(cats[0]==='Dépenses fixes'?'Dépenses fixes':'Dépenses courantes'):{depenses:'Dépenses',entrees:'Entrées',epargne:'Épargne'}[sens])
+    +(filtre?' · '+esc(nomsF.length>3?nomsF.length+' postes':(nomsF.join(', ')||x.postes.join(', '))):'');
   const per=du===au?'le '+jFr(du):'du '+jFr(du)+' au '+jFr(au);
   asstBulle('bot',`<div style="border:1px solid var(--border2);border-radius:var(--rs);padding:10px 12px;background:var(--surf)">
     <div style="display:flex;justify-content:space-between;gap:10px"><b>${titre}</b><b>${fmt(tot)} F</b></div>
