@@ -37,6 +37,9 @@ Types d'actions :
 9. {"type":"modif_tx","txId":"<id de DONNEES.transactions>","montant":?,"date":?,"poste":?,"categorie":?,"note":?,"compte":?}
    → corriger une transaction : ne mets QUE les champs qui changent.
 10. {"type":"suppr_tx","txId":"<id>"} → supprimer une transaction (doublon, erreur).
+10b. {"type":"solde_compte","compte":"<id de DONNEES.comptes>","solde":n}
+   → corriger le solde d'un compte quand Abdou donne le montant RÉEL qu'il voit (dans Wave, OM, la banque, son portefeuille).
+   Une action par compte cité. Ne mets que les comptes dont il donne un montant. Ce n'est PAS modif_tx.
 11. {"type":"total","du":"AAAA-MM-JJ","au":"AAAA-MM-JJ","sens":"depenses|entrees|epargne","categorie":"Dépenses fixes|Dépenses variables|","postes":["<poste>", ...] ou []}
    (pour "mes dépenses fixes" : categorie "Dépenses fixes" et postes [] ; "dépenses courantes / variables" : categorie "Dépenses variables")
    → PAS une opération : demande à l'appli de calculer un total sur des dates. L'appli l'affiche elle-même avec le détail par poste.

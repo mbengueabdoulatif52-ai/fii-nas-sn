@@ -1748,7 +1748,7 @@ async function effacerBudgets(){
 // ═══════════════ MISES À JOUR ═══════════════
 // APP_VERSION est comparée à /version.json. Une version plus récente en ligne → bandeau « Mettre à jour ».
 // APP_NOTES : nouveautés de cette version, montrées une fois après la mise à jour (vide = correction discrète).
-const APP_VERSION='110';
+const APP_VERSION='111';
 const APP_NOTES=[]; // version 39 : correction foyers // version 36 : corrections de l'audit // version 31 : correction discrète // version 29 : petite amélioration, pas de fenêtre « Quoi de neuf »
 let majDispo=null,majPlusTard=false;
 async function verifMaj(){
@@ -6821,7 +6821,7 @@ function openAssistant(){
         « Hier taxi 3 500 par Wave, 35 de frais »<br>« J'ai reçu mon salaire, 350 000 sur la banque »<br>« Il me reste combien pour manger ? »</div>
     </div>
     <div style="padding:8px 12px max(12px,env(safe-area-inset-bottom));border-top:1px solid var(--border);display:flex;gap:8px;align-items:flex-end">
-      <textarea id="asst-in" rows="1" placeholder="Écris ou parle…" style="flex:1;resize:none;max-height:120px;border:1px solid var(--border2);border-radius:20px;padding:10px 14px;background:var(--surf);color:var(--text);font-size:15px;font-family:var(--font)" oninput="this.style.height='auto';this.style.height=Math.min(120,this.scrollHeight)+'px'" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();asstEnvoyer();}"></textarea>
+      <textarea id="asst-in" rows="1" placeholder="Écris ou parle…" style="flex:1;resize:none;max-height:120px;border:1px solid var(--border2);border-radius:20px;padding:10px 14px;background:var(--surf);color:var(--text);font-size:15px;font-family:var(--font)" oninput="this.style.height='auto';this.style.height=Math.min(120,this.scrollHeight)+'px'" onkeydown="if(event.key==='Enter'&&!event.shiftKey&&!matchMedia('(pointer:coarse)').matches){event.preventDefault();asstEnvoyer();}"></textarea>
       <button id="asst-mic" onclick="asstMic()" aria-label="Dicter" style="width:42px;height:42px;border-radius:50%;border:none;background:var(--surf2);color:var(--text2);display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><line x1="12" y1="17" x2="12" y2="22"/></svg></button>
       <button onclick="asstEnvoyer()" aria-label="Envoyer" style="width:42px;height:42px;border-radius:50%;border:none;background:var(--blue);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0">
@@ -7050,6 +7050,17 @@ function asstPrep(x){
     if(a.montant>reste)r.err='Plus que ce qui reste dû ('+fmt(reste)+' F)';if(!a.montant)r.err='Montant manquant';
     return r;
   }
+  if(t==='solde_compte'){
+    const c=asstCompte(x.compte),v=Math.round(Number(x.solde));a.compte=c&&c.id;
+    r.titre='Corriger le solde'+(c?' · '+esc(c.nom):'');
+    if(!c){r.err='Compte non reconnu';return r;}
+    if(!isFinite(v)){r.err='Solde manquant';return r;}
+    const av=soldeCompte(c);a.delta=v-av;r.montant=null;
+    r.detail='Dans l\'appli : '+fmtSigne(av)+' → réel : <b>'+fmtSigne(v)+'</b>'+(a.delta?' · écart '+(a.delta>0?'+':'')+fmtSigne(a.delta):' · déjà juste');
+    if(!a.delta){r.err='Le solde est déjà juste';return r;}
+    if(envOn())r.avert='Seul le compte change : tes poches ne bougent pas. Si l\'écart vient de dépenses non notées, note-les plutôt.';
+    return r;
+  }
   if(t==='modif_tx'||t==='suppr_tx'){
     const tx=txs.find(z=>z.id===x.txId);a.tx=tx;
     if(!tx){r.err='Transaction introuvable';r.titre=t==='suppr_tx'?'Supprimer':'Modifier';return r;}
@@ -7141,6 +7152,7 @@ async function asstExec(a){
     dettes.push({id:'d'+Date.now().toString(36),sens:a.sens,personne:a.personne,tel:'',montant:a.montant,date:a.date,echeance:a.echeance||'',compte:a.compte||null,credit:false});
     await saveSettings();return;
   }
+  if(a.type==='solde_compte'){await addDoc(collection(db,base+'/mouvements'),{type:'ajustement',compte:a.compte,amt:a.delta,date:todayStr(),ts});return;}
   if(a.type==='remboursement'){await addDoc(collection(db,base+'/mouvements'),{type:'remb',dette:a.detteId,amt:a.montant,date:a.date,ts,compte:a.compte||null});return;}
   if(a.type==='modif_tx'){
     await setDoc(doc(db,base+'/transactions/'+a.tx.id),{...a.ch,updatedAt:ts},{merge:true});
