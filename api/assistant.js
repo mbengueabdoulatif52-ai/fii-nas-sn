@@ -167,10 +167,13 @@ export default async function handler(req, res) {
     const history = Array.isArray(body.history) ? body.history.slice(-8) : [];
     const contexte = JSON.stringify(body.context || {});
     if (contexte.length > 600000) { res.status(413).json({ error: "Données trop volumineuses pour l'assistant." }); return; }
-    const contents = [
-      ...history.filter(h => h && h.text).map(h => ({ role: h.role === 'model' ? 'model' : 'user', parts: [{ text: String(h.text).slice(0, 1500) }] })),
-      { role: 'user', parts: [{ text: `DONNEES (JSON) :\n${contexte}\n\nMESSAGE D'ABDOU :\n${message}` }] }
-    ];
+    // Tours alternés user / model : on fusionne les messages consécutifs du même rôle (ex. réponse + calcul de l'appli)
+    const contents = [];
+    [...history.filter(h => h && h.text).map(h => ({ role: h.role === 'model' ? 'model' : 'user', text: String(h.text).slice(0, 3000) })),
+     { role: 'user', text: `DONNEES (JSON) :\n${contexte}\n\nMESSAGE D'ABDOU :\n${message}` }]
+      .forEach(m => { const d = contents[contents.length - 1];
+        if (d && d.role === m.role) d.parts[0].text += '\n\n' + m.text; else contents.push({ role: m.role, parts: [{ text: m.text }] }); });
+    if (contents[0] && contents[0].role === 'model') contents.shift();
     try {
       const { model, text } = await callGemini(key, contents);
       const out = parseJSON(text);

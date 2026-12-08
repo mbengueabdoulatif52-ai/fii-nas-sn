@@ -1748,7 +1748,7 @@ async function effacerBudgets(){
 // ═══════════════ MISES À JOUR ═══════════════
 // APP_VERSION est comparée à /version.json. Une version plus récente en ligne → bandeau « Mettre à jour ».
 // APP_NOTES : nouveautés de cette version, montrées une fois après la mise à jour (vide = correction discrète).
-const APP_VERSION='109';
+const APP_VERSION='110';
 const APP_NOTES=[]; // version 39 : correction foyers // version 36 : corrections de l'audit // version 31 : correction discrète // version 29 : petite amélioration, pas de fenêtre « Quoi de neuf »
 let majDispo=null,majPlusTard=false;
 async function verifMaj(){
@@ -6866,7 +6866,10 @@ async function asstEnvoyer(){
     // Simulation impossible (pas de période complète) : on n'affiche pas l'annonce de l'IA, seulement l'explication de l'appli
     const simVide=(out.actions||[]).some(a=>a&&a.type==='simulation')&&simBase().vide;
     if(out.reponse&&!simVide)asstBulle('bot',esc(out.reponse).replace(/\n/g,'<br>'));
-    (out.actions||[]).forEach(a=>{if(a&&a.type==='total')asstTotal(a);else if(a&&a.type==='simulation')asstSimulation(a);else asstFiche(a);});
+    // Une action mal formée ne doit pas empêcher d'afficher les autres
+    (Array.isArray(out.actions)?out.actions:[]).filter(a=>a&&typeof a==='object').forEach(a=>{
+      try{if(a.type==='total')asstTotal(a);else if(a.type==='simulation')asstSimulation(a);else asstFiche(a);}
+      catch(e){console.error('assistant',e);asstBulle('err',"Une des opérations proposées est illisible : redemande-la à l'assistant.");}});
   }catch(e){att?.remove();asstBulle('err',"L'assistant n'a pas pu répondre. Vérifie ta connexion et réessaie.");}
   finally{asstBusy=false;minut.forEach(clearTimeout);}
 }
