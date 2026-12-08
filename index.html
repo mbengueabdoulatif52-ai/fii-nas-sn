@@ -1745,7 +1745,7 @@ async function effacerBudgets(){
 // ═══════════════ MISES À JOUR ═══════════════
 // APP_VERSION est comparée à /version.json. Une version plus récente en ligne → bandeau « Mettre à jour ».
 // APP_NOTES : nouveautés de cette version, montrées une fois après la mise à jour (vide = correction discrète).
-const APP_VERSION='104';
+const APP_VERSION='105';
 const APP_NOTES=[]; // version 39 : correction foyers // version 36 : corrections de l'audit // version 31 : correction discrète // version 29 : petite amélioration, pas de fenêtre « Quoi de neuf »
 let majDispo=null,majPlusTard=false;
 async function verifMaj(){
@@ -6873,10 +6873,10 @@ function asstTotal(x){
   asstBulle('bot',`<div style="border:1px solid var(--border2);border-radius:var(--rs);padding:10px 12px;background:var(--surf)">
     <div style="display:flex;justify-content:space-between;gap:10px"><b>${titre}</b><b>${fmt(tot)} F</b></div>
     <div style="font-size:12px;color:var(--text2);margin:2px 0 6px">${per} · ${L.length} opération${L.length>1?'s':''} · calculé par l'appli</div>
-    ${lignes.slice(0,8).map(([p,v])=>`<div style="display:flex;justify-content:space-between;font-size:12.5px;padding:3px 0;border-top:1px solid var(--border)"><span>${esc(nomP(p))}</span><span>${fmt(v)} F</span></div>`).join('')}
-    ${lignes.length>8?`<div style="font-size:11.5px;color:var(--text3);margin-top:3px">+ ${lignes.length-8} autres postes</div>`:''}</div>`);
+    ${lignes.map(([p,v],i)=>`<div ${i>=8?'class="tt-plus" style="display:none;justify-content:space-between;font-size:12.5px;padding:3px 0;border-top:1px solid var(--border)"':'style="display:flex;justify-content:space-between;font-size:12.5px;padding:3px 0;border-top:1px solid var(--border)"'}><span>${esc(nomP(p))}</span><span>${fmt(v)} F</span></div>`).join('')}
+    ${lignes.length>8?`<div role="button" tabindex="0" onclick="const b=this.parentNode;b.querySelectorAll('.tt-plus').forEach(e=>e.style.display='flex');this.remove()" style="font-size:12px;color:var(--blue);font-weight:600;margin-top:5px;cursor:pointer">Voir les ${lignes.length-8} autres postes ›</div>`:''}</div>`);
   // Pour que la suite de la conversation connaisse le résultat
-  asstHist.push({role:'model',text:'(Calcul de l\'appli) '+titre+' '+per+' : '+tot+' F.'});asstHist=asstHist.slice(-8);
+  asstHist.push({role:'model',text:'(Calcul de l\'appli, affiché à Abdou) '+titre.replace(/<[^>]*>/g,'')+' '+per+' : '+tot+' F, '+L.length+' opérations. Détail par poste : '+lignes.map(([p,v])=>nomP(p)+' '+v+' F').join(' ; ')+'.'});asstHist=asstHist.slice(-8);
 }
 
 // Simulation d'épargne : l'IA propose des limites par poste, l'appli calcule tout (moyennes des derniers mois complets)
