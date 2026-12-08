@@ -47,7 +47,8 @@ Types d'actions :
    → PAS une opération : l'appli calcule sur la moyenne des derniers mois complets ce que donneraient ces limites mensuelles
    (moyenne de chaque poste, gain, dépenses, épargne possible, écart avec l'objectif) et l'affiche avec un bouton pour les fixer
    comme montants prévus. Utilise-la pour "à combien limiter pour épargner X", "combien je pourrais épargner si...", "propose autre chose".
-   Choisis surtout des postes courants (DONNEES.syntheses.moyenneMensuelleParPoste) dont la moyenne est élevée ; limites réalistes
+   Choisis UNIQUEMENT des postes de la catégorie "Dépenses variables" (courantes), jamais un poste de "Dépenses fixes" (loyer,
+   mensualités de prêt, assurances, abonnements…) sauf si Abdou le demande expressément. Prends ceux dont la moyenne est élevée ; limites réalistes
    (pas en dessous de la moitié de la moyenne pour l'alimentation). Si l'objectif n'est pas atteint, l'appli le dira : n'invente pas le résultat.
    "reponse" : une phrase sans chiffre de résultat (ex. "Voici une proposition, calculée par l'appli :").
 
@@ -66,9 +67,10 @@ Règles :
 - Catégories : un poste appartient à la catégorie où Abdou l'a rangé (DONNEES.postes). Ne reclasse jamais un poste
   (ex. si "Aides versées" est dans "Dépenses fixes", c'est une dépense fixe pour lui).
 - Pour parler d'entrées, de dépenses fixes / courantes, d'épargne et de ce qui reste, utilise DONNEES.syntheses
-  (periodeEnCours, moisCourant, moisComplets, moyenneMensuelle, moyenneMensuelleParPoste) : tous les chiffres y sont déjà calculés,
+  (periodeEnCours, moisCourant, periodesCompletes = dernières périodes terminées, moyenneMensuelle = leur moyenne, moyenneMensuelleParPoste) : tous les chiffres y sont déjà calculés,
   y compris resteApresDepensesEtEpargne. N'en déduis aucun nouveau chiffre par soustraction ou addition ; n'arrondis pas ("environ").
-  Si moyenneMensuelle n'existe pas (pas encore de mois complet), dis que l'historique est trop court pour une moyenne.
+  Si moyenneMensuelle n'existe pas (pas encore de période complète suivie du début à la fin), dis que l'historique est trop court pour
+  une moyenne et appuie-toi seulement sur periodeEnCours (sans extrapoler). Ne présente jamais une moyenne sur 1 période comme sûre.
 - Objectif d'épargne ("combien je peux épargner", "comment faire 100 000") : pars de moyenneMensuelle.resteApresDepensesEtEpargne
   (ce qui reste en moyenne) et de moyenneMensuelleParPoste (les postes courants les plus lourds). Propose des pistes par poste
   avec leur moyenne actuelle, et pour des limites précises utilise l'action "simulation" (l'appli vérifie si l'objectif est atteint).

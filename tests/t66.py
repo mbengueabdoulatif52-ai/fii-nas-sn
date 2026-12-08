@@ -24,7 +24,7 @@ try:
     chk('entrées = 80 000 F',('Entrées\n80 000 F' in t),True)
     chk('total par catégorie : titre « Dépenses courantes »','Dépenses courantes\n19 199 F' in t,True)
     sy=E("asstContexte().syntheses")
-    chk('synthèses : mois complet de novembre',(sy['moisComplets'][0]['du'],sy['moisComplets'][0]['totalDepenses'],sy['moyenneMensuelle']['surNbMois']),('2026-11-01',7000,1))
+    chk('synthèses : novembre pas suivi dès le 1er → aucune période complète, pas de moyenne',(sy['periodesCompletes'],'moyenneMensuelle' in sy),([],False))
     chk('synthèse du mois en cours',(sy['moisCourant']['entrees'],sy['moisCourant']['totalDepenses'],sy['moisCourant']['resteApresDepensesEtEpargne']),(80000,12199,80000-12199))
     chk('détail complet transmis à l\'assistant pour la suite','Détail par poste : Transport 11999 F ; Alimentation 6500 F ; Frais de transaction 700 F' in E("JSON.stringify(asstHist)"),True)
     chk('pas de bouton Valider',pg.locator('#asst-chat .af-ok').count(),0)

@@ -1748,7 +1748,7 @@ async function effacerBudgets(){
 // ═══════════════ MISES À JOUR ═══════════════
 // APP_VERSION est comparée à /version.json. Une version plus récente en ligne → bandeau « Mettre à jour ».
 // APP_NOTES : nouveautés de cette version, montrées une fois après la mise à jour (vide = correction discrète).
-const APP_VERSION='107';
+const APP_VERSION='108';
 const APP_NOTES=[]; // version 39 : correction foyers // version 36 : corrections de l'audit // version 31 : correction discrète // version 29 : petite amélioration, pas de fenêtre « Quoi de neuf »
 let majDispo=null,majPlusTard=false;
 async function verifMaj(){
@@ -6793,10 +6793,9 @@ function asstContexte(){
   ctx.syntheses={};
   if(envOn())ctx.syntheses.periodeEnCours=synth(envStatsPeriode().d0,auj);
   ctx.syntheses.moisCourant=synth(auj.slice(0,8)+'01',auj);
-  const moisComplets=[];for(let k=1;k<=3;k++){const d=new Date(+auj.slice(0,4),+auj.slice(5,7)-1-k,1),m=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');
-    const fin=new Date(d.getFullYear(),d.getMonth()+1,0).getDate();const S=synth(m+'-01',m+'-'+String(fin).padStart(2,'0'));
-    if(S.entrees||S.totalDepenses)moisComplets.push(S);}
-  ctx.syntheses.moisComplets=moisComplets;
+  const PCx=periodesCompletes(),moisComplets=PCx.liste.map(p=>synth(p.debut,p.fin));
+  ctx.syntheses.basePeriodes=PCx.parPaie?'périodes de paie à paie terminées':'mois terminés';
+  ctx.syntheses.periodesCompletes=moisComplets;
   if(moisComplets.length){const n=moisComplets.length,moy=k=>Math.round(moisComplets.reduce((a,S)=>a+S[k],0)/n);
     ctx.syntheses.moyenneMensuelle={surNbMois:n,entrees:moy('entrees'),depensesFixes:moy('depensesFixes'),depensesCourantes:moy('depensesCourantes'),epargne:moy('epargne'),resteApresDepensesEtEpargne:moy('resteApresDepensesEtEpargne')};
     const parPoste={};moisComplets.forEach(S=>txs.filter(t=>t.date>=S.du&&t.date<=S.au&&ASST_CAT_DEP.includes(t.cat)).forEach(t=>{const k=t.cat+' / '+t.poste;parPoste[k]=(parPoste[k]||0)+(t.amt||0);}));
@@ -6893,21 +6892,28 @@ function asstTotal(x){
   asstHist.push({role:'model',text:'(Calcul de l\'appli, affiché à Abdou) '+titre.replace(/<[^>]*>/g,'')+' '+per+' : '+tot+' F, '+L.length+' opérations. Détail par poste : '+lignes.map(([p,v])=>nomP(p)+' '+v+' F').join(' ; ')+'.'});asstHist=asstHist.slice(-8);
 }
 
-// Simulation d'épargne : l'IA propose des limites par poste, l'appli calcule tout (moyennes des derniers mois complets)
+// Périodes terminées servant de base aux moyennes : celles du réglage (de paie à paie, ou mois), les 3 dernières,
+// et seulement celles déjà suivies dès leur début (sinon une période à moitié saisie fausse la moyenne).
+function periodesCompletes(){
+  let Pe=null;try{Pe=env?envPeriode():null;}catch(e){}
+  let prevs=Pe&&Pe.prevs&&Pe.prevs.length?Pe.prevs:null;
+  if(!prevs){const auj=todayStr();prevs=[];for(let i=1;i<=6;i++){const ym=moisDecal(auj.slice(0,7),-i);prevs.push({debut:ym+'-01',fin:ym+'-'+String(finMois(ym)).padStart(2,'0')});}}
+  const dates=txs.map(t=>t.date).filter(Boolean).sort(),premier=dates[0]||'9999';
+  return{liste:prevs.filter(p=>p.debut>=premier).slice(0,3),enCours:Pe?{debut:Pe.debut||null,fin:Pe.fin||null}:null,parPaie:!!(env&&(env.periode||'paie')==='paie')};
+}
+// Simulation d'épargne : l'IA propose des limites par poste, l'appli calcule tout (moyennes des dernières périodes complètes)
 function simBase(){
-  const auj=todayStr(),mois=[];
-  for(let k=1;k<=3;k++){const d=new Date(+auj.slice(0,4),+auj.slice(5,7)-1-k,1),fin=new Date(d.getFullYear(),d.getMonth()+1,0).getDate(),
-    m=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'),du=m+'-01',au=m+'-'+String(fin).padStart(2,'0');
-    const L=txs.filter(t=>t.date>=du&&t.date<=au);if(L.some(t=>t.cat==='Revenu'||ASST_CAT_DEP.includes(t.cat)))mois.push(L);}
-  const n=mois.length;if(!n)return null;
+  const PC=periodesCompletes(),mois=PC.liste.map(p=>txs.filter(t=>t.date>=p.debut&&t.date<=p.fin));
+  const n=mois.length;if(!n)return{vide:true,PC};
   const tout=mois.flat(),som=f=>Math.round(tout.filter(f).reduce((a,t)=>a+(t.amt||0),0)/n),parPoste={};
   tout.filter(t=>ASST_CAT_DEP.includes(t.cat)).forEach(t=>parPoste[t.poste]=(parPoste[t.poste]||0)+(t.amt||0));
   Object.keys(parPoste).forEach(p=>parPoste[p]=Math.round(parPoste[p]/n));
-  return{n,entrees:som(t=>t.cat==='Revenu'),depenses:som(t=>ASST_CAT_DEP.includes(t.cat)),parPoste};
+  return{n,PC,entrees:som(t=>t.cat==='Revenu'),depenses:som(t=>ASST_CAT_DEP.includes(t.cat)),parPoste};
 }
 function asstSimulation(x){
   const B=simBase(),objectif=asstMontant(x.objectif);
-  if(!B){asstBulle('bot',"Je ne peux pas simuler : il n'y a pas encore de mois complet dans ton historique. Réessaie le mois prochain.");return;}
+  if(B.vide){const f=B.PC.enCours&&B.PC.enCours.fin;
+    asstBulle('bot',"Je ne peux pas encore simuler sérieusement : il me faut au moins une période complète"+(B.PC.parPaie?" de paie à paie":"")+" suivie du début à la fin"+(f?", et la première se termine le "+jFr(f):"")+". En attendant, regarde tes dépenses courantes depuis ta paie et fixe des montants prévus raisonnables.");return;}
   const tous=Object.values(CATS).flat(),lim=[];
   (x.limites||[]).forEach(l=>{const p=tous.find(q=>q.toLowerCase()===String(l.poste||'').toLowerCase());const m=asstMontant(l.montant);
     if(p&&!lim.some(z=>z.poste===p))lim.push({poste:p,limite:m});});
@@ -6921,10 +6927,10 @@ function asstSimulation(x){
     const gain=lim.reduce((a,l)=>a+l.gain,0),dep=B.depenses-gain,epa=B.entrees-dep,ecart=objectif?objectif-epa:0;
     const cel='text-align:right;white-space:nowrap';
     f.innerHTML=`<b>Simulation${objectif?' · objectif '+fmt(objectif)+' F / mois':''}</b>
-      <div style="font-size:11.5px;color:var(--text2);margin:2px 0 8px">Moyenne sur ${B.n} mois complet${B.n>1?'s':''} · calculé par l'appli${B.n<3?' · historique encore court':''}</div>
+      <div style="font-size:11.5px;color:var(--text2);margin:2px 0 8px">Moyenne sur ${B.n} période${B.n>1?'s':''} ${B.PC.parPaie?'de paie à paie':'complète'+(B.n>1?'s':'')} · calculé par l'appli${B.n<3?' · historique encore court':''}</div>
       <div style="display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;gap:5px 10px;font-size:12.5px;align-items:center">
         <span style="color:var(--text3)">Poste</span><span style="color:var(--text3);${cel}">Moyenne</span><span style="color:var(--text3);${cel}">Limite</span><span style="color:var(--text3);${cel}">Gagné</span>
-        ${lim.map((l,i)=>`<span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(nomP(l.poste))}</span><span style="${cel}">${fmt(l.moy)}</span>
+        ${lim.map((l,i)=>`<span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(nomP(l.poste))}${getAllPostes('Dépenses fixes').includes(l.poste)?' <span style="font-size:10.5px;color:var(--amber)">fixe</span>':''}</span><span style="${cel}">${fmt(l.moy)}</span>
           <span style="${cel};font-weight:600">${edit?`<input class="finp sim-l" data-i="${i}" inputmode="numeric" value="${fmtSansMasque(l.limite)}" oninput="fmtAmtInput(this)" style="width:84px;padding:5px 7px;text-align:right">`:fmt(l.limite)}</span>
           <span style="${cel};color:${l.gain?'var(--green)':'var(--text3)'}">${l.gain?'+'+fmt(l.gain):l.limite>l.moy?'déjà sous':'0'}</span>`).join('')}
       </div>

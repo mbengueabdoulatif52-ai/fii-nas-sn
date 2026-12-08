@@ -23,12 +23,16 @@ try:
     pg.click('#asst-btn');pg.fill('#asst-in','x');pg.keyboard.press('Enter');pg.wait_for_timeout(700)
     t=pg.inner_text('#asst-chat').replace(' ',' ')
     # moyenne : entrées 500 000, dépenses 300 000 ; gains 40 000 + 10 000 → dépenses 250 000 → épargne 250 000 = objectif
-    chk('simulation',( 'Moyenne sur 2 mois complets' in t,'+40 000' in t,'+10 000' in t,'− 250 000 F' in t,'Épargne possible\n250 000 F' in t,'Objectif atteint.' in t,'Inconnu' in t),(True,)*6+(False,))
+    chk('simulation',( 'Moyenne sur 1 période de paie à paie' in t,'+40 000' in t,'+10 000' in t,'− 250 000 F' in t,'Épargne possible\n250 000 F' in t,'Objectif atteint.' in t,'Inconnu' in t),(True,)*6+(False,))
     pg.click('.sim-adj');pg.fill('.sim-l[data-i="0"]','80 000');pg.click('.sim-ok');pg.wait_for_timeout(200)
     t=pg.inner_text('#asst-chat').replace(' ',' ')
     chk('ajusté : il manque 30 000','Il manque 30 000 F pour atteindre 250 000 F.' in t,True)
     pg.click('.sim-fix');pg.wait_for_timeout(500)
     chk('montants prévus fixés',E("[env.habit['Famille et dons'],env.habit['Alimentation']]"),[80000,50000])
+    # historique trop court : la paie du 10 déc. n'a pas encore eu lieu… on recule la date de suivi
+    E("txs.forEach(t=>{t.date='2026-11-12'});")
+    pg.fill('#asst-in','encore');pg.keyboard.press('Enter');pg.wait_for_timeout(700)
+    chk('sans période complète : message honnête','il me faut au moins une période complète' in pg.inner_text('#asst-chat'),True)
     print('errors',errs)
     print('RÉSULTAT',sum(ok),'/',len(ok))
 finally: srv.terminate()
