@@ -40,6 +40,12 @@ Types d'actions :
 10b. {"type":"solde_compte","compte":"<id de DONNEES.comptes>","solde":n}
    → corriger le solde d'un compte quand Abdou donne le montant RÉEL qu'il voit (dans Wave, OM, la banque, son portefeuille).
    Une action par compte cité. Ne mets que les comptes dont il donne un montant. Ce n'est PAS modif_tx.
+10c. {"type":"recurrente","recurrenteId":"<id de DONNEES.recurrentes>","montant":n (facultatif, sinon le montant habituel),"compte":"<id ou null>" (facultatif)}
+   → confirmer une dépense (ou un revenu) RÉCURRENT qui est à confirmer : DONNEES.recurrentes, colonne datesDues non vide.
+   Utilise-la quand Abdou dit qu'il a payé / reçu quelque chose qui correspond à une récurrente due (loyer, transport, abonnement, salaire...),
+   ou demande de confirmer ses récurrentes (une action par récurrente due). N'utilise PAS "depense" dans ce cas : cela créerait un doublon.
+   Ne mets "montant" que s'il diffère du montant habituel. Une récurrente sans datesDues (en pause, « tout seul » ou pas encore due) ne se confirme pas :
+   dis-le. « Qu'est-ce que je dois confirmer ? » : réponds avec DONNEES.recurrentes (datesDues non vides) et DONNEES.totaux.recurrentesAConfirmer, "actions": [].
 11. {"type":"total","du":"AAAA-MM-JJ","au":"AAAA-MM-JJ","sens":"depenses|entrees|epargne","categorie":"Dépenses fixes|Dépenses variables|","postes":["<poste>", ...] ou []}
    (pour "mes dépenses fixes" : categorie "Dépenses fixes" et postes [] ; "dépenses courantes / variables" : categorie "Dépenses variables")
    → PAS une opération : demande à l'appli de calculer un total sur des dates. L'appli l'affiche elle-même avec le détail par poste.

@@ -1748,7 +1748,7 @@ async function effacerBudgets(){
 // ═══════════════ MISES À JOUR ═══════════════
 // APP_VERSION est comparée à /version.json. Une version plus récente en ligne → bandeau « Mettre à jour ».
 // APP_NOTES : nouveautés de cette version, montrées une fois après la mise à jour (vide = correction discrète).
-const APP_VERSION='113';
+const APP_VERSION='114';
 const APP_NOTES=[]; // version 39 : correction foyers // version 36 : corrections de l'audit // version 31 : correction discrète // version 29 : petite amélioration, pas de fenêtre « Quoi de neuf »
 let majDispo=null,majPlusTard=false;
 async function verifMaj(){
@@ -6765,6 +6765,10 @@ function asstContexte(){
     ctx.totaux.jeDois=dettes.filter(d=>d.sens==='emprunt').reduce((x,d)=>x+resteDette(d),0);}
   if(modules.dettes)ctx.dettes=dettes.map(d=>[d.id,d.sens,d.personne,d.montant,resteDette(d),d.date]);
   ctx.colonnesDettes=['id','sens','personne','montant','reste','date'];
+  // Récurrentes : celles à confirmer (dues) et les autres ; l'IA ne les calcule pas, elle reprend ces lignes
+  ctx.colonnesRecurrentes=['id','categorie','poste','montant','frequence','compte','datesDues','prochaine','enPause','tout seul'];
+  ctx.recurrentes=recur.map(r=>{const ds=r.pause||r.auto?[]:recurDates(r);return[r.id,r.cat,r.poste,r.amt,libFreq(r),r.compte&&comptes.some(c=>c.id===r.compte)?r.compte:null,ds,recurProchaine(r)||null,!!r.pause,!!r.auto];});
+  ctx.totaux.recurrentesAConfirmer=recurDues().length;
   if(envOn()){const S=envStatsPeriode(),P=S.P,Pe=envPeriode();
     ctx.poches.aRepartir=S.C.ar;ctx.poches.debutPeriode=S.d0;ctx.poches.finPeriode=Pe.fin||null;
     const fin=Pe.fin||null,jours=fin?Math.max(1,nbJours(auj,fin)):null;
@@ -7035,9 +7039,26 @@ function asstPrep(x){
       +(envOn()&&t!=='revenu'?' · pris dans la poche '+esc(nomP(a.poste)):'')+(a.nouveau?'<br><span style="color:var(--amber)">Nouveau poste, il sera créé</span>':'');
     if(modules.comptes&&comptes.length&&!cpt)r.avert='Compte non précisé : enregistrée sans compte.';
     if(!a.montant)r.err='Montant manquant';
+    {const due=t==='revenu'||t==='depense'?recurDues().find(q=>q.r.poste===a.poste&&(q.r.cat==='Revenu')===(t==='revenu')):null;
+      if(due)r.avert=(r.avert?r.avert+' ':'')+'Une récurrente « '+due.r.poste+' » ('+fmt(due.r.amt)+' F) est à confirmer : si c\'est elle, ignore cette fiche et confirme la récurrente pour éviter un doublon.';}
     // Poche qui passera dans le rouge (frais compris, ils sortent de la même poche)
     if(envOn()&&t!=='revenu'&&a.montant){const sAv=a.nouveau?0:(envCalc().sol[a.poste]||0),ap=sAv-a.montant-a.frais;
       if(ap<0)r.rouge=nomP(a.poste)+' passera à '+fmtSigne(ap)+(sAv>0?' (il reste '+fmt(sAv)+' F)':sAv<0?' (déjà à '+fmtSigne(sAv)+')':'');}
+    return r;
+  }
+  if(t==='recurrente'){
+    const rc=recur.find(q=>q.id===x.recurrenteId);
+    if(!rc){r.err='Récurrente introuvable';return r;}
+    const ds=rc.pause||rc.auto?[]:recurDates(rc);
+    a.rid=rc.id;a.dates=ds;a.montant=asstMontant(x.montant)||rc.amt;
+    const c0=x.compte?cpt:(rc.compte&&comptes.find(c=>c.id===rc.compte))||null;a.compte=c0?c0.id:null;
+    r.titre='Récurrente · '+nomP(rc.poste);r.montant=a.montant*ds.length;
+    r.detail=(ds.length>1?ds.length+' fois '+fmt(a.montant)+' F : '+ds.map(jFr).join(', '):ds.map(quandFr).join(''))+(c0?' · '+esc(c0.nom):'')
+      +(rc.frais>0&&c0&&CPT_MOBILE.includes(c0.type)&&rc.cat!=='Revenu'?' · + '+fmt(rc.frais)+' F de frais'+(ds.length>1?' chaque fois':''):'')
+      +(envOn()&&rc.cat!=='Revenu'?' · pris dans la poche '+esc(nomP(rc.poste)):'');
+    if(!ds.length)r.err=rc.pause?'Cette récurrente est en pause':rc.auto?'Cette récurrente s\'enregistre toute seule':'Rien à confirmer pour le moment';
+    if(rc.cat!=='Revenu'&&envOn()&&a.montant&&ds.length){const sAv=envCalc().sol[rc.poste]||0,ap=sAv-a.montant*ds.length;
+      if(ap<0)r.rouge=nomP(rc.poste)+' passera à '+fmtSigne(ap)+(sAv>0?' (il reste '+fmt(sAv)+' F)':'');}
     return r;
   }
   if(t==='repartir'){
@@ -7171,6 +7192,14 @@ async function asstExec(a){
     if(a.frais>0){await assurePocheFrais();
       await addDoc(collection(db,base+'/transactions'),{amt:a.frais,date:a.date,cat:'Dépenses variables',poste:'Frais',cmt:'Frais '+nomCpt(a.compte)+' · '+(a.note||a.poste),compte:a.compte,frais:'pay',fraisDe:refId(ref),fraisPoste:a.poste,ts,createdBy:userName,createdById:uid});}
     return refId(ref);
+  }
+  if(a.type==='recurrente'){
+    const rc=recur.find(q=>q.id===a.rid);if(!rc)throw new Error('Récurrente introuvable');
+    if(rc.pause||rc.auto)throw new Error(rc.pause?'Cette récurrente est en pause':'Cette récurrente s\'enregistre toute seule');
+    const toutes=recurDates(rc),dates=a.dates.filter(d=>toutes.includes(d));
+    if(!dates.length)throw new Error('Déjà confirmée entre-temps');
+    await recurEcrire(rc,dates,a.montant,a.compte||null);
+    rc.dernier=toutes[toutes.length-1];await saveSettings();return;
   }
   if(a.type==='repartir'){const g=envNouvId(),d=todayStr();a.lignes.forEach(l=>env.mv.push({id:envNouvId(),g,d,de:ENV_AR,vers:l.poste,amt:l.montant,t:'rep'}));await envSave();return;}
   if(a.type==='deplacer'){env.mv.push({id:envNouvId(),d:todayStr(),de:a.de,vers:a.vers,amt:a.montant,t:'dep'});await envSave();return;}
