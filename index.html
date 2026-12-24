@@ -1748,7 +1748,7 @@ async function effacerBudgets(){
 // ═══════════════ MISES À JOUR ═══════════════
 // APP_VERSION est comparée à /version.json. Une version plus récente en ligne → bandeau « Mettre à jour ».
 // APP_NOTES : nouveautés de cette version, montrées une fois après la mise à jour (vide = correction discrète).
-const APP_VERSION='114';
+const APP_VERSION='115';
 const APP_NOTES=[]; // version 39 : correction foyers // version 36 : corrections de l'audit // version 31 : correction discrète // version 29 : petite amélioration, pas de fenêtre « Quoi de neuf »
 let majDispo=null,majPlusTard=false;
 async function verifMaj(){
@@ -1895,11 +1895,23 @@ function envHabit(p){return (env.habit||{})[p]||0;}
 // Depuis le début de la période (ou le démarrage s'il est plus récent) : reçu = ce qui restait au début +
 // ce qui y a été rangé ou déplacé ; dépensé = ses dépenses. reçu − dépensé = reste.
 function envDebutPeriode(){const Pe=envPeriode();return Pe.debut>env.depart?Pe.debut:env.depart;}
+// Instant exact de la paie : une dépense datée du jour de la paie mais saisie AVANT la paie appartient à la période précédente.
+// Sans heure de saisie (paie déclarée, anciennes opérations), on garde le découpage par jour.
+function envCoupe(){
+  if(!env)return null;const Pe=envPeriode();if(Pe.mode!=='paie')return null;
+  const pp=envPaiePoste();if(!pp)return null;
+  const L=txs.filter(t=>t.cat==='Revenu'&&t.poste===pp&&t.date===Pe.debut&&t.ts).sort((a,b)=>(b.amt||0)-(a.amt||0));
+  return L.length?{d:Pe.debut,ts:L[0].ts}:null;
+}
+function envAvantPaie(t,K){return !!K&&t.date===K.d&&!!t.ts&&t.ts<K.ts&&t.cat!=='Revenu';}
 function envStatsPeriode(){
   const d0=envDebutPeriode(),C0=envCalc(d0),C=envCalc(),P=C.P,R={};
   [...P.fix,...P.vari,...P.epa].forEach(p=>R[p]={recu:C0.sol[p]||0,dep:0,der:null,sol:C.sol[p]||0});
   (env.mv||[]).filter(m=>m.d>=d0).forEach(m=>{if(R[m.vers])R[m.vers].recu+=m.amt;if(R[m.de])R[m.de].recu-=m.amt;});
-  txEnv().filter(t=>t.date>=d0&&R[posteEnv(t)]).forEach(t=>{if(ENV_DEP.includes(t.cat)||t.cat==='Epargne')R[posteEnv(t)].dep+=t.amt||0;});
+  const K=envCoupe()&&envCoupe().d===d0?envCoupe():null;
+  txEnv().filter(t=>t.date>=d0&&R[posteEnv(t)]).forEach(t=>{if(ENV_DEP.includes(t.cat)||t.cat==='Epargne'){
+    if(envAvantPaie(t,K))R[posteEnv(t)].recu-=t.amt||0;   // sorti avant la paie : période précédente (reçu − dépensé reste juste)
+    else R[posteEnv(t)].dep+=t.amt||0;}});
   txs.filter(t=>(ENV_DEP.includes(t.cat)||t.cat==='Epargne')&&R[t.poste]&&t.date<=todayStr()).forEach(t=>{if(!R[t.poste].der||t.date>R[t.poste].der)R[t.poste].der=t.date;});
   return{d0,R,C,P};
 }
@@ -1992,7 +2004,7 @@ function renderEnvDash(){
   pg.classList.toggle('mode-env',on);
   if(!on){el.innerHTML='';return;}
   const C=envCalc(),P=C.P,Pe=envPeriode(),auj=todayStr(),ST=envStatsPeriode();
-  const dep=sommeDep(txEntre(Pe.debut,auj));
+  const KC=envCoupe(),dep=sommeDep(txEntre(Pe.debut,auj).filter(t=>!envAvantPaie(t,KC)));
   const resteCour=P.vari.reduce((s,p)=>s+(C.sol[p]||0),0);
   const libDep=Pe.mode==='paie'?'Dépensé depuis la paie':Pe.mode==='mois'?'Dépensé ce mois':'Dépensé sur 30 jours';
   const A=[],serre=new Set();   // le rythme de dépense n'est pas régulier : on ne prédit plus, on signale seulement les dépassements
@@ -2145,7 +2157,7 @@ function orphLignes(){const L=envOrphelines();if(!L.length)return'';
     <span style="color:var(--amber);display:flex">${envIco(envIcone(o.p),17)}</span>
     <div style="flex:1;min-width:0"><div style="font-size:13px">${esc(o.p)} <span style="font-size:11px;color:var(--text3)">· poche supprimée</span></div><div style="font-size:10.5px;color:var(--amber)">${o.v>0?'Touche pour déplacer cet argent':'Touche pour combler'}</div></div>
     <b style="font-size:13.5px;${o.v<0?'color:var(--red)':''}">${envMont(o.v)}</b></div>`).join('');}
-function fraisPeriode(){const d0=envDebutPeriode();return txEnv().filter(t=>estFrais(t)&&t.date>=d0&&t.date<=todayStr());}
+function fraisPeriode(){const d0=envDebutPeriode(),K=envCoupe()&&envCoupe().d===d0?envCoupe():null;return txEnv().filter(t=>estFrais(t)&&t.date>=d0&&t.date<=todayStr()&&!envAvantPaie(t,K));}
 function fraisLigne(bord){
   if(!fraisCompteur())return'';const L=fraisPeriode();if(!L.length)return'';
   return `<div class="ed-ln" tabindex="0" role="button" onclick="openFrais()" style="gap:11px;padding:6px 0;${bord?'border-top:1px solid var(--border);margin-top:4px;padding-top:9px':''}">
@@ -2511,7 +2523,7 @@ function openEnv(p){
   const cpt=t=>t.parts&&t.parts.length?t.parts.map(x=>nomCpt(x.compte)).join(' + '):t.compte?nomCpt(t.compte):'';
   const jour=iso=>{const d=dJ(iso);return ['dim.','lun.','mar.','mer.','jeu.','ven.','sam.'][d.getDay()]+' '+jFr(iso);};
   if(p==='Frais'&&fraisCompteur()){openFrais();return;}
-  const deps=txEnv().filter(t=>posteEnv(t)===p&&t.date>=d0&&(ENV_DEP.includes(t.cat)||t.cat==='Epargne')).sort((a,b)=>b.date.localeCompare(a.date));
+  const KD=envCoupe()&&envCoupe().d===d0?envCoupe():null,deps=txEnv().filter(t=>posteEnv(t)===p&&t.date>=d0&&!envAvantPaie(t,KD)&&(ENV_DEP.includes(t.cat)||t.cat==='Epargne')).sort((a,b)=>b.date.localeCompare(a.date));
   const mvs=(env.mv||[]).filter(m=>(m.de===p||m.vers===p)&&m.d>=d0&&m.t!=='puise').map(m=>{const entre=m.vers===p,autre=entre?m.de:m.vers;
     return{d:m.d,lib:m.t==='rep'?'Répartition':(entre?'Depuis ':'Vers ')+(autre===ENV_AR?'À répartir':autre),v:entre?m.amt:-m.amt,puise:!entre&&epa&&m.t!=='rep'};}).sort((a,b)=>b.d.localeCompare(a.d));
   const reportDebut=envCalc(d0).sol[p]||0;
