@@ -1748,7 +1748,7 @@ async function effacerBudgets(){
 // ═══════════════ MISES À JOUR ═══════════════
 // APP_VERSION est comparée à /version.json. Une version plus récente en ligne → bandeau « Mettre à jour ».
 // APP_NOTES : nouveautés de cette version, montrées une fois après la mise à jour (vide = correction discrète).
-const APP_VERSION='115';
+const APP_VERSION='116';
 const APP_NOTES=[]; // version 39 : correction foyers // version 36 : corrections de l'audit // version 31 : correction discrète // version 29 : petite amélioration, pas de fenêtre « Quoi de neuf »
 let majDispo=null,majPlusTard=false;
 async function verifMaj(){
@@ -6917,9 +6917,11 @@ async function asstEnvoyer(){
     const simVide=(out.actions||[]).some(a=>a&&a.type==='simulation')&&simBase().vide;
     if(out.reponse&&!simVide)asstBulle('bot',esc(out.reponse).replace(/\n/g,'<br>'));
     // Une action mal formée ne doit pas empêcher d'afficher les autres
+    const fiches=[];
     (Array.isArray(out.actions)?out.actions:[]).filter(a=>a&&typeof a==='object').forEach(a=>{
-      try{if(a.type==='total')asstTotal(a);else if(a.type==='simulation')asstSimulation(a);else asstFiche(a);}
+      try{if(a.type==='total')asstTotal(a);else if(a.type==='simulation')asstSimulation(a);else fiches.push(asstFiche(a));}
       catch(e){console.error('assistant',e);asstBulle('err',"Une des opérations proposées est illisible : redemande-la à l'assistant.");}});
+    try{asstGroupe(fiches);}catch(e){console.error('assistant',e);}
   }catch(e){att?.remove();asstBulle('err',"L'assistant n'a pas pu répondre. Vérifie ta connexion et réessaie.");}
   finally{asstBusy=false;minut.forEach(clearTimeout);}
 }
@@ -7046,7 +7048,7 @@ function asstPrep(x){
     const P=asstPoste(x.poste,cats);if(!P){r.err='Poste manquant';return r;}
     a.cat=P.cat;a.poste=P.poste;a.nouveau=!!P.nouveau;a.note=String(x.note||'').slice(0,120);
     a.frais=t!=='revenu'&&cpt&&CPT_MOBILE.includes(cpt.type)?asstMontant(x.frais):0;
-    r.titre=(t==='revenu'?'Entrée':t==='epargne'?'Épargne':'Dépense')+' · '+nomP(a.poste);r.montant=a.montant;
+    r.titre=(t==='revenu'?'Entrée':t==='epargne'?'Épargne':'Dépense')+' · '+nomP(a.poste);r.montant=a.montant;r.frais=a.frais;
     r.detail=quandFr(a.date)+cptTxt+(a.frais?' · + '+fmt(a.frais)+' F de frais':'')+(a.note?' · '+esc(a.note):'')
       +(envOn()&&t!=='revenu'?' · pris dans la poche '+esc(nomP(a.poste)):'')+(a.nouveau?'<br><span style="color:var(--amber)">Nouveau poste, il sera créé</span>':'');
     if(modules.comptes&&comptes.length&&!cpt)r.avert='Compte non précisé : enregistrée sans compte.';
@@ -7064,7 +7066,7 @@ function asstPrep(x){
     const ds=rc.pause||rc.auto?[]:recurDates(rc);
     a.rid=rc.id;a.dates=ds;a.montant=asstMontant(x.montant)||rc.amt;
     const c0=x.compte?cpt:(rc.compte&&comptes.find(c=>c.id===rc.compte))||null;a.compte=c0?c0.id:null;
-    r.titre='Récurrente · '+nomP(rc.poste);r.montant=a.montant*ds.length;
+    r.titre='Récurrente · '+nomP(rc.poste);r.montant=a.montant*ds.length;r.frais=rc.frais>0&&c0&&CPT_MOBILE.includes(c0.type)&&rc.cat!=='Revenu'?rc.frais*ds.length:0;
     r.detail=(ds.length>1?ds.length+' fois '+fmt(a.montant)+' F : '+ds.map(jFr).join(', '):ds.map(quandFr).join(''))+(c0?' · '+esc(c0.nom):'')
       +(rc.frais>0&&c0&&CPT_MOBILE.includes(c0.type)&&rc.cat!=='Revenu'?' · + '+fmt(rc.frais)+' F de frais'+(ds.length>1?' chaque fois':''):'')
       +(envOn()&&rc.cat!=='Revenu'?' · pris dans la poche '+esc(nomP(rc.poste)):'');
@@ -7158,19 +7160,46 @@ function asstFiche(x){
     `<div class="af-act" style="display:flex;gap:8px;margin-top:9px">
       <button class="af-ok" style="padding:7px 14px;border-radius:var(--rs);border:none;background:${r.danger?'var(--red)':'var(--blue)'};color:#fff;font-weight:600;font-size:13px;cursor:pointer;font-family:var(--font)">${r.danger?'Supprimer':'Valider'}</button>
       <button class="af-no" style="padding:7px 12px;border-radius:var(--rs);border:none;background:none;color:var(--text2);font-size:13px;cursor:pointer;font-family:var(--font)">Ignorer</button></div>`}`;
-  c.appendChild(f);c.scrollTop=c.scrollHeight;
-  if(r.err)return;
+  c.appendChild(f);c.scrollTop=c.scrollHeight;f._r=r;
+  if(r.err)return f;
   const zone=f.querySelector('.af-act');
   f.querySelector('.af-no').onclick=()=>{zone.innerHTML='<span style="font-size:12px;color:var(--text3)">Ignorée</span>';};
-  f.querySelector('.af-ok').onclick=async()=>{
+  f.querySelector('.af-ok').onclick=()=>{f._p=(async()=>{
     zone.innerHTML='<span style="font-size:12px;color:var(--text3)">Enregistrement…</span>';
     try{const id=await asstExec(r.a);zone.innerHTML='<span style="font-size:12px;color:var(--green);font-weight:600">✓ Enregistrée</span>';renderCurrent();
       // attendre que la dépense soit dans les données locales avant de regarder la poche
       for(let k=0;id&&k<30&&!txs.some(t=>t.id===id);k++)await new Promise(z=>setTimeout(z,100));
-      asstCombler(f,r.a);}
+      asstCombler(f,r.a);f._ok=true;}
     catch(e){zone.innerHTML=`<span style="font-size:12px;color:var(--red)">Non enregistrée : ${esc(e.message||String(e))}</span>`;}
+  })();return f._p;};
+  return f;
+}
+// Plusieurs opérations dans la même réponse : une barre « Tout valider » avec le total calculé par l'appli
+function asstGroupe(fiches){
+  const L=fiches.filter(f=>f&&f._r&&!f._r.err&&f.querySelector('.af-ok')&&['depense','revenu','epargne','recurrente'].includes(f._r.a.type));
+  if(L.length<2)return;
+  const rev=x=>x._r.a.type==='revenu'||(x._r.a.type==='recurrente'&&(recur.find(q=>q.id===x._r.a.rid)||{}).cat==='Revenu');
+  const sorti=L.filter(x=>!rev(x)).reduce((t,x)=>t+(x._r.montant||0)+(x._r.frais||0),0),frais=L.reduce((t,x)=>t+(x._r.frais||0),0),entre=L.filter(rev).reduce((t,x)=>t+(x._r.montant||0),0);
+  const c=document.getElementById('asst-chat');if(!c)return;
+  const g=document.createElement('div');g.className='asst-groupe';
+  g.style.cssText='align-self:stretch;border:1px solid var(--blue);border-radius:var(--rs);padding:10px 12px;background:var(--surf)';
+  g.innerHTML=`<div style="display:flex;justify-content:space-between;gap:10px;font-size:14px"><b>${L.length} opérations</b><b>${sorti?fmt(sorti)+' F':''}${sorti&&entre?' · ':''}${entre?'+'+fmt(entre)+' F':''}</b></div>
+    <div style="font-size:12px;color:var(--text2);margin-top:3px">${sorti?'Total des sorties'+(frais?' (dont '+fmt(frais)+' F de frais)':''):''}${sorti&&entre?' · ':''}${entre?'entrées':''} · calculé par l'appli</div>
+    <div class="ag-act" style="display:flex;gap:8px;margin-top:9px">
+      <button class="ag-ok" style="flex:1;padding:8px 14px;border-radius:var(--rs);border:none;background:var(--blue);color:#fff;font-weight:600;font-size:13px;cursor:pointer;font-family:var(--font)">Tout valider</button>
+      <button class="ag-no" style="padding:8px 12px;border-radius:var(--rs);border:none;background:none;color:var(--text2);font-size:13px;cursor:pointer;font-family:var(--font)">Tout ignorer</button></div>`;
+  c.appendChild(g);c.scrollTop=c.scrollHeight;
+  const z=g.querySelector('.ag-act');
+  g.querySelector('.ag-no').onclick=()=>{L.forEach(f=>{const b=f.querySelector('.af-no');if(b)b.click();});z.innerHTML='<span style="font-size:12px;color:var(--text3)">Tout ignoré</span>';};
+  g.querySelector('.ag-ok').onclick=async()=>{
+    z.innerHTML='<span style="font-size:12px;color:var(--text3)">Enregistrement…</span>';
+    let bon=0;
+    for(const f of L){const b=f.querySelector('.af-ok');if(!b){if(f._ok)bon++;continue;}   // une par une : chaque écriture attend la précédente
+      try{await b.onclick();}catch(e){}if(f._ok)bon++;}
+    z.innerHTML=bon===L.length?`<span style="font-size:12px;color:var(--green);font-weight:600">✓ ${bon} opérations enregistrées</span>`:`<span style="font-size:12px;color:var(--red)">${bon} sur ${L.length} enregistrées : vérifie les fiches ci-dessus</span>`;
   };
 }
+
 // Après une dépense qui met sa poche dans le rouge : la combler tout de suite (À répartir ou autre poche)
 function asstCombler(f,a){
   if(!envOn()||!['depense','epargne'].includes(a.type))return;
