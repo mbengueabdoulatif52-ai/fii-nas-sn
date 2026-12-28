@@ -412,6 +412,7 @@ select option{background:#1F2840;color:#F1F4FA}
     <div class="mnav"><button class="mnav-a" onclick="shiftMonth(-1)" aria-label="Mois précédent">‹</button><div class="mnav-slot"></div><button class="mnav-a" onclick="shiftMonth(1)" aria-label="Mois suivant">›</button></div>
     <div class="vue-sw" id="vue-sw"></div>
     <div id="graphs"></div>
+    <div id="asst-home"></div>
     <div id="env-dash"></div>
     <div class="hero" id="hero"></div>
     <div id="foyer-dash"></div>
@@ -1748,7 +1749,7 @@ async function effacerBudgets(){
 // ═══════════════ MISES À JOUR ═══════════════
 // APP_VERSION est comparée à /version.json. Une version plus récente en ligne → bandeau « Mettre à jour ».
 // APP_NOTES : nouveautés de cette version, montrées une fois après la mise à jour (vide = correction discrète).
-const APP_VERSION='116';
+const APP_VERSION='117';
 const APP_NOTES=[]; // version 39 : correction foyers // version 36 : corrections de l'audit // version 31 : correction discrète // version 29 : petite amélioration, pas de fenêtre « Quoi de neuf »
 let majDispo=null,majPlusTard=false;
 async function verifMaj(){
@@ -5502,7 +5503,7 @@ async function renderDash(){
   if(!_qdnFait){_qdnFait=true;if(actionRaccourci())return;setTimeout(quoiDeNeuf,600);setTimeout(guideAuto,2500);setTimeout(()=>{let g=null;try{g=localStorage.getItem('fiinas-guide');}catch(e){}if(g)proposerProtection();},4500);}
   renderBackupBanner();majBoutonAsst();
   renderVueSwitch();renderEnvDash();envNav();
-  renderCptDash();renderObjDash();renderDetDash();renderPointBanner();renderRecurDash();renderMajBanner();renderBilanDash();renderBilanMoisDash();renderPrepDash();renderFoyerDash();
+  renderCptDash();renderObjDash();renderDetDash();renderPointBanner();renderRecurDash();renderAsstHome();renderMajBanner();renderBilanDash();renderBilanMoisDash();renderPrepDash();renderFoyerDash();
   if(isAnnual()){const h=document.getElementById('hero');h.className='hero';h.onclick=null;h.style.cursor='';['watch','cpt-dash','obj-dash','det-dash','point-banner','bilan-dash','bilanm-dash','prep-dash'].forEach(i=>{const e=document.getElementById(i);if(e)e.innerHTML='';});document.getElementById('detail-wrap').style.display='block';renderDashAnnual();return;}
   const ym=curYM();const t=txYM(ym);
   const rev=sumC(t,'Revenu');const fix=sumC(t,'Dépenses fixes');
@@ -6763,6 +6764,23 @@ let pinInput='';
 const ASST_EMAILS=['mbenguearchibuilding@gmail.com'];
 let asstHist=[],asstBusy=false;
 function asstAutorise(){try{const u=window._fb.auth.currentUser;return !espace&&!!u&&ASST_EMAILS.includes(String(u.email||'').toLowerCase());}catch(e){return false;}}
+// Accueil : l'assistant en première place (barre de saisie, raccourcis, ce qu'il y a à faire maintenant)
+function asstRapide(msg){openAssistant();setTimeout(()=>{const i=document.getElementById('asst-in');if(i&&msg){i.value=msg;asstEnvoyer();}else if(i)i.focus();},60);}
+function renderAsstHome(){
+  const el=document.getElementById('asst-home');if(!el)return;
+  if(!asstAutorise()||!isAdmin()||isAnnual()){el.innerHTML='';return;}
+  const C=envOn()?envCalc():null,ar=C&&C.ar>0?C.ar:0,nR=recurDues().length;
+  const ch=(t,m)=>`<button onclick="asstRapide(${jsa(m)})" style="border:0.5px solid var(--border2);background:none;color:var(--text);border-radius:16px;padding:6px 11px;font-size:12.5px;cursor:pointer;font-family:var(--font);white-space:nowrap">${t}</button>`;
+  el.innerHTML=`<div class="card" style="border-color:var(--blue)">
+    <div onclick="asstRapide('')" role="button" tabindex="0" style="display:flex;align-items:center;gap:10px;background:var(--surf2);border-radius:22px;padding:10px 14px;color:var(--text3);font-size:13.5px;cursor:pointer">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--blue)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/></svg>
+      <span style="flex:1">Écris ou dis ce que tu as dépensé…</span></div>
+    <div style="display:flex;gap:6px;overflow-x:auto;margin-top:9px;padding-bottom:2px">${ch('Où j\'en suis ?','Où j\'en suis ce mois-ci ?')}${envOn()?ch('Répartir ma paie','Propose-moi une répartition de mon argent à répartir'):''}${nR?ch('Confirmer mes récurrentes','Confirme mes récurrentes dues'):''}</div>
+    ${ar?`<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:10px;padding-top:9px;border-top:0.5px solid var(--border)">
+      <span style="font-size:13px"><b style="color:var(--amber)">${fmt(ar)} F</b> à répartir</span>
+      <button onclick="asstRapide('Propose-moi une répartition de mes '+${ar}+' F à répartir')" style="border:none;background:var(--blue);color:#fff;border-radius:8px;padding:7px 12px;font-size:12.5px;font-weight:600;cursor:pointer;font-family:var(--font)">Répartir</button></div>`:''}
+  </div>`;
+}
 function majBoutonAsst(){const b=document.getElementById('asst-btn');if(b)b.style.display=asstAutorise()?'flex':'none';}
 
 // Résumé des données envoyé à l'assistant (compact)
