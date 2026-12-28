@@ -215,13 +215,18 @@ body.sans-budget #page-bud .binp{pointer-events:none}
 body.sans-budget [onclick^="openAddCompte("],body.sans-budget [onclick^="openCorrection("],body.sans-budget [onclick^="supprimerCompte("],body.sans-budget [onclick^="openPointage("],body.sans-budget [onclick*="].cor="],body.sans-budget #point-banner{display:none!important}
 body.sans-budget #page-bud #bud-lecture{display:block!important}
 body.lecture [onclick^="openPointage("],body.lecture [onclick^="recurConfirmer("],body.lecture [onclick^="recurToutConfirmer("],body.lecture [onclick^="openRecurConfirm("],body.lecture [onclick^="openRecurEdit("],body.lecture [onclick^="openEffacerBudgets("],body.lecture [onclick^="openPrepBudget("],body.lecture [onclick^="validerPrep("],body.lecture [onclick^="modifierPrep("],body.lecture [onclick^="openAddCompte("],body.lecture [onclick^="supprimerCompte("],body.lecture [onclick^="openCorrection("],body.lecture [onclick^="openVirement("],body.lecture [onclick^="saveCorrection("],body.lecture [onclick^="saveVirement("],body.lecture [onclick^="saveCompte("],body.lecture [onclick^="openAddObj("],body.lecture [onclick^="supprimerObj("],body.lecture [onclick^="openRetraitObj("],body.lecture [onclick^="ajouterAObj("],body.lecture [onclick^="saveObj("],body.lecture [onclick^="saveRetraitObj("],body.lecture [onclick^="openAddDette("],body.lecture [onclick^="supprimerDette("],body.lecture [onclick^="openRemb("],body.lecture [onclick^="openAbandon("],body.lecture [onclick^="saveDette("],body.lecture [onclick^="saveRemb("],body.lecture [onclick^="saveAbandon("],body.lecture [onclick^="rappelWhatsApp("],body.lecture [onclick^="appliquerEffort("],body.lecture [onclick^="openCopyBudget("],body.lecture [onclick^="addBudDetail("],body.lecture [onclick^="removeBudDetail("],body.lecture [onclick^="saveBudget("],body.lecture [onclick^="addCP("],body.lecture [onclick^="removePoste("],body.lecture [onclick^="removeCP("],body.lecture [onclick^="payCorrige("],body.lecture [onclick^="plusTardCpt("],body.lecture [onclick^="plusTardObj("],body.lecture [onclick^="plusTardDet("],body.lecture [onclick^="parseAndImport("]{display:none!important}
-body.lecture #nav .ni:nth-child(3){visibility:hidden}
+body.lecture #nav .ni:nth-child(4){visibility:hidden}
 body.lecture #page-add .save-dock{display:none!important}
 .save-dock{position:fixed;left:50%;transform:translateX(-50%);width:100%;max-width:480px;bottom:var(--navh,74px);padding:16px 18px 10px;background:linear-gradient(to bottom,transparent,var(--bg) 14px);z-index:90}
 #page-add,#page-bud{padding-bottom:96px}
 body.kbd #nav{display:none}
 body.kbd #asst-dock{display:none}
-#page-dash.avec-dock{padding-bottom:104px}
+#nav-asst{display:none}
+body.nav-asst #nav .ni{display:none}
+body.nav-asst #nav-asst{display:flex;align-items:center;gap:10px;width:100%;padding:2px 10px 0}
+#nav-asst .na-menu{width:42px;height:42px;border-radius:50%;border:0.5px solid var(--border2);background:var(--surf2);color:var(--text);display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0}
+#nav-asst .na-in{flex:1;display:flex;align-items:center;gap:10px;background:var(--surf2);border:0.5px solid var(--border2);border-radius:22px;padding:11px 14px;color:var(--text3);font-size:13.5px;cursor:pointer;min-width:0}
+#page-dash.avec-dock{padding-bottom:60px}
 body.kbd .save-dock{bottom:var(--kb,0px);padding-bottom:8px}
 #cpt-sheet .btn-p,#edit-modal .btn-p{position:sticky;bottom:0;z-index:2;box-shadow:0 10px 0 var(--surf),0 -10px 14px -2px var(--surf)}
 
@@ -710,6 +715,12 @@ select option{background:#1F2840;color:#F1F4FA}
   </div>
   <!-- NAVBAR -->
   <nav id="nav">
+    <div id="nav-asst">
+      <button class="na-menu" onclick="openMenuNav()" aria-label="Menu"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+      <div class="na-in" onclick="asstRapide('')" role="button" tabindex="0" aria-label="Parler à l'assistant">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--blue)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/></svg>
+        <span style="flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Écris ou dis…</span></div>
+    </div>
     <button class="ni active" onclick="goP('dash',this)">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
       <span>Accueil</span>
@@ -1751,7 +1762,7 @@ async function effacerBudgets(){
 // ═══════════════ MISES À JOUR ═══════════════
 // APP_VERSION est comparée à /version.json. Une version plus récente en ligne → bandeau « Mettre à jour ».
 // APP_NOTES : nouveautés de cette version, montrées une fois après la mise à jour (vide = correction discrète).
-const APP_VERSION='118';
+const APP_VERSION='119';
 const APP_NOTES=[]; // version 39 : correction foyers // version 36 : corrections de l'audit // version 31 : correction discrète // version 29 : petite amélioration, pas de fenêtre « Quoi de neuf »
 let majDispo=null,majPlusTard=false;
 async function verifMaj(){
@@ -6775,13 +6786,24 @@ function renderAsstHome(){
   const ch=(t,m)=>`<button onclick="asstRapide(${jsa(m)})" style="border:0.5px solid var(--border2);background:none;color:var(--text);border-radius:16px;padding:6px 11px;font-size:12.5px;cursor:pointer;font-family:var(--font);white-space:nowrap">${t}</button>`;
   // Barre fixe en bas, juste au-dessus du menu : à portée du pouce, toujours visible sur l'accueil
   el.innerHTML=`<div id="asst-dock" style="position:fixed;left:50%;transform:translateX(-50%);width:100%;max-width:480px;bottom:var(--navh,74px);padding:8px 14px 8px;background:var(--bg);border-top:0.5px solid var(--border);z-index:90">
-    <div style="display:flex;gap:6px;overflow-x:auto;margin-bottom:7px">${ch('Où j\'en suis ?','Où j\'en suis ce mois-ci ?')}${envOn()?ch('Répartir ma paie','Propose-moi une répartition de mon argent à répartir'):''}${nR?ch('Confirmer mes récurrentes','Confirme mes récurrentes dues'):''}</div>
-    <div onclick="asstRapide('')" role="button" tabindex="0" style="display:flex;align-items:center;gap:10px;background:var(--surf2);border:0.5px solid var(--border2);border-radius:22px;padding:11px 14px;color:var(--text3);font-size:13.5px;cursor:pointer">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--blue)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/></svg>
-      <span style="flex:1">Écris ou dis ce que tu as dépensé…</span></div></div>`;
+    <div style="display:flex;gap:6px;overflow-x:auto">${ch('Où j\'en suis ?','Où j\'en suis ce mois-ci ?')}${envOn()?ch('Répartir ma paie','Propose-moi une répartition de mon argent à répartir'):''}${nR?ch('Confirmer mes récurrentes','Confirme mes récurrentes dues'):''}</div>
+  </div>`;
   document.getElementById('page-dash').classList.add('avec-dock');
 }
-function majBoutonAsst(){const b=document.getElementById('asst-btn');if(b)b.style.display=asstAutorise()?'flex':'none';}
+function majBoutonAsst(){const b=document.getElementById('asst-btn'),ok=asstAutorise();if(b)b.style.display=ok?'flex':'none';
+  // Assistant autorisé : une seule barre en bas (menu + assistant) à la place des cinq boutons
+  document.body.classList.toggle('nav-asst',ok);
+  requestAnimationFrame(()=>{const n=document.getElementById('nav');if(n&&n.offsetHeight)document.documentElement.style.setProperty('--navh',n.offsetHeight+'px');});}
+// Menu : accès direct aux écrans, sans passer par l'IA (utile quand Gemini est indisponible)
+function openMenuNav(){
+  const it=(ic,t,p)=>`<button onclick="closeSheet();goP('${p}',null)" style="display:flex;align-items:center;gap:14px;width:100%;padding:14px 4px;border:none;border-top:0.5px solid var(--border);background:none;color:var(--text);font-size:15px;cursor:pointer;font-family:var(--font);text-align:left"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ic}</svg>${t}</button>`;
+  openSheet(sheetHead('Aller à')+
+    it('<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>','Accueil','dash')+
+    it('<path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/>','Historique','tx')+
+    it('<path d="M12 5v14M5 12h14"/>','Ajouter à la main','add')+
+    it('<path d="M12 1v22M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6"/>',envOn()?'Poches':'Budget','bud')+
+    it('<circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/>','Profil et réglages','pro'));
+}
 
 // Résumé des données envoyé à l'assistant (compact)
 function asstContexte(){
