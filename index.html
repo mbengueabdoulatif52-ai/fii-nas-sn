@@ -1762,7 +1762,7 @@ async function effacerBudgets(){
 // ═══════════════ MISES À JOUR ═══════════════
 // APP_VERSION est comparée à /version.json. Une version plus récente en ligne → bandeau « Mettre à jour ».
 // APP_NOTES : nouveautés de cette version, montrées une fois après la mise à jour (vide = correction discrète).
-const APP_VERSION='120';
+const APP_VERSION='121';
 const APP_NOTES=[]; // version 39 : correction foyers // version 36 : corrections de l'audit // version 31 : correction discrète // version 29 : petite amélioration, pas de fenêtre « Quoi de neuf »
 let majDispo=null,majPlusTard=false;
 async function verifMaj(){
@@ -6869,7 +6869,7 @@ function openAssistant(){
   if(document.getElementById('asst'))return;
   const o=document.createElement('div');o.id='asst';
   o.style.cssText='position:fixed;inset:0;z-index:3000;background:var(--bg);display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 0';
-  o.innerHTML=`<div class="asst-head" style="display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--border)">
+  o.innerHTML=`<div class="asst-head" style="touch-action:none;display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--border)">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--blue)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>
       <b style="flex:1;font-size:16px">Assistant FII'NAS</b>
       <button onclick="asstNouvelle()" style="border:1px solid var(--blue);background:none;color:var(--blue);border-radius:8px;padding:5px 9px;font-size:12px;font-weight:600;cursor:pointer;font-family:var(--font);margin-right:6px">+ Nouvelle conversation</button>
@@ -6923,10 +6923,10 @@ function asstNouvelle(){
 }
 // Glisser vers le bas pour quitter : depuis l'en-tête, ou depuis la conversation quand elle est tout en haut
 function asstGlisser(o){
-  let y0=null,dy=0;o.style.overscrollBehavior='contain';
+  let y0=null,dy=0;o.style.overscrollBehavior='contain';const ch0=o.querySelector('#asst-chat');if(ch0)ch0.style.overscrollBehaviorY='contain';
   o.addEventListener('touchstart',e=>{const t=e.target,c=o.querySelector('#asst-chat');
-    const ok=t.closest('.asst-head')||(t.closest('#asst-chat')&&c.scrollTop<=0);
-    y0=ok&&!t.closest('button')?e.touches[0].clientY:null;dy=0;},{passive:true});
+    const ok=t.closest('.asst-head')||(t.closest('#asst-chat')&&c.scrollTop<=0&&!t.closest('button'));
+    y0=ok?e.touches[0].clientY:null;dy=0;},{passive:true});
   o.addEventListener('touchmove',e=>{if(y0==null)return;dy=e.touches[0].clientY-y0;
     if(dy>0){o.style.transition='none';o.style.transform='translateY('+dy+'px)';}},{passive:true});
   const fin=()=>{if(y0==null)return;y0=null;o.style.transition='transform .18s ease-out';
