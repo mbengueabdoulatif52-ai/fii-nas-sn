@@ -1762,7 +1762,7 @@ async function effacerBudgets(){
 // ═══════════════ MISES À JOUR ═══════════════
 // APP_VERSION est comparée à /version.json. Une version plus récente en ligne → bandeau « Mettre à jour ».
 // APP_NOTES : nouveautés de cette version, montrées une fois après la mise à jour (vide = correction discrète).
-const APP_VERSION='121';
+const APP_VERSION='122';
 const APP_NOTES=[]; // version 39 : correction foyers // version 36 : corrections de l'audit // version 31 : correction discrète // version 29 : petite amélioration, pas de fenêtre « Quoi de neuf »
 let majDispo=null,majPlusTard=false;
 async function verifMaj(){
@@ -4149,7 +4149,7 @@ function fmtSigne(v){return (v<0?'−':'')+fmt(v)+' F';}
 function openSheet(html){
   closeSheet();
   const bg=document.createElement('div');bg.id='cpt-sheet';
-  bg.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:999;display:flex;align-items:flex-end;justify-content:center';
+  bg.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:'+(document.getElementById('asst')?3100:999)+';display:flex;align-items:flex-end;justify-content:center';
   bg.innerHTML=`<div style="background:var(--surf);border-radius:16px 16px 0 0;padding:20px 18px 24px;width:100%;max-width:480px;max-height:88vh;max-height:88dvh;overflow-y:auto">${html}</div>`;
   bg.addEventListener('click',e=>{if(e.target===bg)closeSheet();});
   document.body.appendChild(bg);
@@ -6778,6 +6778,36 @@ const ASST_EMAILS=['mbenguearchibuilding@gmail.com'];
 let asstHist=[],asstBusy=false;
 function asstAutorise(){try{const u=window._fb.auth.currentUser;return !espace&&!!u&&ASST_EMAILS.includes(String(u.email||'').toLowerCase());}catch(e){return false;}}
 // Accueil : l'assistant en première place (barre de saisie, raccourcis, ce qu'il y a à faire maintenant)
+// Bandeau de l'assistant : l'essentiel de l'ancien accueil, calculé par l'appli
+function asstResume(){
+  const el=document.getElementById('asst-resume');if(!el)return;
+  const P=[];
+  if(modules.comptes&&comptes.length)P.push(`<span>Solde <b>${fmt(totalComptes())}</b></span>`);
+  if(envOn()&&!isAnnual()){const Pe=envPeriode(),KC=envCoupe(),dep=sommeDep(txEntre(Pe.debut,todayStr()).filter(t=>!envAvantPaie(t,KC)));
+    P.push(`<span>${Pe.mode==='paie'?'Depuis la paie':Pe.mode==='mois'?'Ce mois':'30 jours'} <b>−${fmt(dep)}</b></span>`);}
+  const nR=recurDues().length;
+  el.innerHTML=P.length||nR?`<div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;padding:8px 16px;border-bottom:0.5px solid var(--border);font-size:12.5px;color:var(--text2)">${P.join('')}${nR?`<button onclick="asstRapide('Confirme mes récurrentes dues')" style="margin-left:auto;border:0.5px solid var(--amber);background:none;color:var(--amber);border-radius:12px;padding:3px 9px;font-size:12px;font-weight:600;cursor:pointer;font-family:var(--font)">${nR} récurrente${nR>1?'s':''} à confirmer ›</button>`:''}</div>`:'';
+}
+// L'assistant demande d'ouvrir un écran classique (l'appli en soutien)
+function asstEcran(a){
+  const M={accueil:['dash',"l'accueil"],historique:['tx',"l'historique"],ajouter:['add','Ajouter à la main'],poches:['bud',envOn()?'les poches':'le budget'],profil:['pro','le profil et les réglages']};
+  const m=M[a.page];if(!m)throw new Error('Écran inconnu');
+  const catOk=['Revenu','Dépenses fixes','Dépenses variables','Epargne'].includes(a.categorie)?a.categorie:'';
+  const poste=typeof a.poste==='string'?a.poste:'';
+  const ouvrir=()=>{
+    closeAssistant();
+    if(a.page==='historique'){
+      txPeriode=a.periode==='paie'&&envOn();
+      if(poste||catOk)goPoste(poste,catOk);else{txFilt='all';txPosteFilter='';goP('tx',null);}
+    }else{
+      goP(m[0],null);
+      if(a.page==='poches'&&poste&&envOn()&&envCalc().P.vari.concat(envCalc().P.fix,envCalc().P.epa).includes(poste))openEnv(poste);
+    }
+  };
+  const b=asstBulle('bot',`<button style="border:0.5px solid var(--blue);background:none;color:var(--blue);border-radius:10px;padding:8px 12px;font-size:13.5px;font-weight:600;cursor:pointer;font-family:var(--font)">Ouvrir ${m[1]} ›</button>`);
+  const bt=b&&b.querySelector('button');if(bt)bt.onclick=ouvrir;
+  setTimeout(ouvrir,500);
+}
 function asstRapide(msg){openAssistant();setTimeout(()=>{const i=document.getElementById('asst-in');if(i&&msg){i.value=msg;asstEnvoyer();}else if(i)i.focus();},60);}
 function renderAsstHome(){
   const el=document.getElementById('asst-home');if(!el)return;
@@ -6789,6 +6819,8 @@ function renderAsstHome(){
     <div style="display:flex;gap:6px;overflow-x:auto">${ch('Où j\'en suis ?','Où j\'en suis ce mois-ci ?')}${envOn()?ch('Répartir ma paie','Propose-moi une répartition de mon argent à répartir'):''}${nR?ch('Confirmer mes récurrentes','Confirme mes récurrentes dues'):''}</div>
   </div>`;
   document.getElementById('page-dash').classList.add('avec-dock');
+  // L'assistant est l'écran d'ouverture (une fois par lancement de l'appli, sans ouvrir le clavier)
+  if(!window._asstAuto){window._asstAuto=1;if(!document.getElementById('lock-overlay'))openAssistant(true);}
 }
 function majBoutonAsst(){const b=document.getElementById('asst-btn'),ok=asstAutorise();if(b)b.style.display=ok?'flex':'none';
   // Assistant autorisé : une seule barre en bas (menu + assistant) à la place des cinq boutons
@@ -6796,7 +6828,7 @@ function majBoutonAsst(){const b=document.getElementById('asst-btn'),ok=asstAuto
   requestAnimationFrame(()=>{const n=document.getElementById('nav');if(n&&n.offsetHeight)document.documentElement.style.setProperty('--navh',n.offsetHeight+'px');});}
 // Menu : accès direct aux écrans, sans passer par l'IA (utile quand Gemini est indisponible)
 function openMenuNav(){
-  const it=(ic,t,p)=>`<button onclick="closeSheet();goP('${p}',null)" style="display:flex;align-items:center;gap:14px;width:100%;padding:14px 4px;border:none;border-top:0.5px solid var(--border);background:none;color:var(--text);font-size:15px;cursor:pointer;font-family:var(--font);text-align:left"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ic}</svg>${t}</button>`;
+  const it=(ic,t,p)=>`<button onclick="closeSheet();if(document.getElementById('asst'))closeAssistant();goP('${p}',null)" style="display:flex;align-items:center;gap:14px;width:100%;padding:14px 4px;border:none;border-top:0.5px solid var(--border);background:none;color:var(--text);font-size:15px;cursor:pointer;font-family:var(--font);text-align:left"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ic}</svg>${t}</button>`;
   openSheet(sheetHead('Aller à')+
     it('<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>','Accueil','dash')+
     it('<path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/>','Historique','tx')+
@@ -6864,7 +6896,7 @@ function asstContexte(){
   return ctx;
 }
 
-function openAssistant(){
+function openAssistant(sansClavier){
   if(!asstAutorise()){toast("L'assistant n'est pas encore ouvert pour ce compte");return;}
   if(document.getElementById('asst'))return;
   const o=document.createElement('div');o.id='asst';
@@ -6874,12 +6906,14 @@ function openAssistant(){
       <b style="flex:1;font-size:16px">Assistant FII'NAS</b>
       <button onclick="asstNouvelle()" style="border:1px solid var(--blue);background:none;color:var(--blue);border-radius:8px;padding:5px 9px;font-size:12px;font-weight:600;cursor:pointer;font-family:var(--font);margin-right:6px">+ Nouvelle conversation</button>
       <button onclick="closeAssistant()" aria-label="Fermer" style="border:none;background:none;color:var(--text2);font-size:24px;cursor:pointer;line-height:1">×</button></div>
+    <div id="asst-resume"></div>
     <div id="asst-chat" style="flex:1;overflow-y:auto;padding:14px 14px 8px;display:flex;flex-direction:column;gap:10px">
       <div id="asst-hint" style="font-size:13px;color:var(--text2);line-height:1.6;background:var(--surf2);border-radius:var(--rs);padding:12px 14px">
         Dis-moi ce que tu as dépensé ou reçu, je prépare les opérations et tu valides. Exemples :<br>
         « Hier taxi 3 500 par Wave, 35 de frais »<br>« J'ai reçu mon salaire, 350 000 sur la banque »<br>« Il me reste combien pour manger ? »</div>
     </div>
     <div style="padding:8px 12px max(12px,env(safe-area-inset-bottom));border-top:1px solid var(--border);display:flex;gap:8px;align-items:flex-end">
+      <button onclick="openMenuNav()" aria-label="Menu" style="width:42px;height:42px;border-radius:50%;border:1px solid var(--border2);background:none;color:var(--text);display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg></button>
       <textarea id="asst-in" rows="1" placeholder="Écris ou parle…" style="flex:1;resize:none;max-height:120px;border:1px solid var(--border2);border-radius:20px;padding:10px 14px;background:var(--surf);color:var(--text);font-size:15px;font-family:var(--font)" oninput="this.style.height='auto';this.style.height=Math.min(120,this.scrollHeight)+'px'" onkeydown="if(event.key==='Enter'&&!event.shiftKey&&!matchMedia('(pointer:coarse)').matches){event.preventDefault();asstEnvoyer();}"></textarea>
       <button id="asst-mic" onclick="asstMic()" aria-label="Dicter" style="width:42px;height:42px;border-radius:50%;border:none;background:var(--surf2);color:var(--text2);display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><line x1="12" y1="17" x2="12" y2="22"/></svg></button>
@@ -6892,7 +6926,8 @@ function openAssistant(){
   // Sauvegarde automatique de la conversation à chaque changement (sur ce téléphone seulement)
   const ch=document.getElementById('asst-chat');let tmr=null;
   new MutationObserver(()=>{clearTimeout(tmr);tmr=setTimeout(asstSauver,300);}).observe(ch,{childList:true,subtree:true,characterData:true});
-  setTimeout(()=>document.getElementById('asst-in')?.focus(),100);
+  asstResume();
+  if(!sansClavier)setTimeout(()=>document.getElementById('asst-in')?.focus(),100);
 }
 // ── Conversation gardée sur ce téléphone (2 jours sans l'ouvrir → on repart de zéro)
 const ASST_GARDE=2*24*3600*1000;
@@ -6972,7 +7007,7 @@ async function asstEnvoyer(){
     // Une action mal formée ne doit pas empêcher d'afficher les autres
     const fiches=[];
     (Array.isArray(out.actions)?out.actions:[]).filter(a=>a&&typeof a==='object').forEach(a=>{
-      try{if(a.type==='total')asstTotal(a);else if(a.type==='simulation')asstSimulation(a);else fiches.push(asstFiche(a));}
+      try{if(a.type==='total')asstTotal(a);else if(a.type==='ecran')asstEcran(a);else if(a.type==='simulation')asstSimulation(a);else fiches.push(asstFiche(a));}
       catch(e){console.error('assistant',e);asstBulle('err',"Une des opérations proposées est illisible : redemande-la à l'assistant.");}});
     try{asstGroupe(fiches);}catch(e){console.error('assistant',e);}
   }catch(e){att?.remove();asstBulle('err',"L'assistant n'a pas pu répondre. Vérifie ta connexion et réessaie.");}

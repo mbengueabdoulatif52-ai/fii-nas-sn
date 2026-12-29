@@ -14,7 +14,7 @@ function fire(){Object.keys(subs).forEach(p=>subs[p].forEach(cb=>cb(isCol(p)?col
 export const onSnapshot=(q,o,cb)=>{let meta=false;if(typeof o==='function'){cb=o}else meta=!!(o&&o.includeMetadataChanges);(subs[q]=subs[q]||[]).push(cb);if(isCol(q))setTimeout(()=>cb(colSnap(q)),15);else{setTimeout(()=>cb(docSnap(q,true)),10);if(meta||(q in store))setTimeout(()=>cb(docSnap(q,false)),900);}return()=>{}};
 export const setDoc=async(p,d,o)=>{store[p]=o?Object.assign({},store[p]||{},d):Object.assign({},d);setTimeout(fire,5)};
 export const getDoc=async p=>docSnap(p,false);export const getDocs=async p=>colSnap(p);export const deleteDoc=async p=>{delete store[p];setTimeout(fire,5)};""" % init
-def page(b,init='{}',protect=False,now=None,annonce=False):
+def page(b,init='{}',protect=False,now=None,annonce=False,auto=False):
     pg=b.new_context(viewport={'width':390,'height':844},service_workers='block').new_page()
     if now: pg.clock.set_fixed_time(now)
     errs=[];pg.on('pageerror',lambda e:errs.append(str(e)))
@@ -23,6 +23,7 @@ def page(b,init='{}',protect=False,now=None,annonce=False):
     pg.route('**/firebase-firestore.js',lambda r:r.fulfill(body=FS(init),content_type='text/javascript'))
     pg.route('https://fonts.**',lambda r:r.abort())
     pg.on('dialog',lambda d:d.accept())
+    if not auto: pg.add_init_script("window._asstAuto=1")
     if not protect: pg.add_init_script("localStorage.setItem('fiinas-protect-vu','1')")
     if annonce: pg.add_init_script("localStorage.setItem('fiinas-annonce-test','1')")
     pg.goto('http://localhost:8771/');pg.wait_for_timeout(1000)

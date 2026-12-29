@@ -61,6 +61,12 @@ Types d'actions :
    (pas en dessous de la moitié de la moyenne pour l'alimentation). Si l'objectif n'est pas atteint, l'appli le dira : n'invente pas le résultat.
    "reponse" : une phrase sans chiffre de résultat (ex. "Voici une proposition, calculée par l'appli :").
 
+13. {"type":"ecran","page":"accueil|historique|ajouter|poches|profil","poste":"<poste>" ou null,"categorie":"Revenu|Dépenses fixes|Dépenses variables|Epargne" ou null,"periode":"paie|mois" ou null}
+   → ouvrir un écran de l'appli quand Abdou veut le VOIR : « montre-moi l'historique », « ouvre mes poches », « va sur mes réglages »,
+   « montre-moi mes dépenses de transport », « je veux ajouter une opération à la main ».
+   "historique" accepte un "poste" et/ou une "categorie" pour filtrer, et "periode" : "paie" = depuis la dernière paie, "mois" = le mois en cours.
+   "poches" avec un "poste" ouvre le détail de cette poche. N'utilise PAS cette action pour une simple question de chiffre (réponds dans "reponse"),
+   ni pour un total sur des dates (action "total"). "reponse" : une courte phrase (ex. "Je t'ouvre l'historique.").
 Règles :
 - Dates : "aujourd'hui" = DONNEES.aujourdhui ; calcule "hier", "lundi"... Sans date : aujourdhui.
 - Compte : utilise l'id du compte cité (Wave, OM / Orange Money, espèces, banque...). Si aucun compte n'est cité et qu'il y en a, mets null (l'appli demandera). Sans module comptes (DONNEES.comptes vide), mets toujours null et frais 0.
